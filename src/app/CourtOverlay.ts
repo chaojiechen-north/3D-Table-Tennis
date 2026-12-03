@@ -28,7 +28,9 @@ export class CourtOverlay {
     private readonly Speed = Make("div", "hud-chip");
     private readonly Call = Make("div", "hud-chip hud-call", "FIRST TO 11  ·  BEST OF 5");
     private readonly Board = Make("div", "score");
-    private readonly Cells: Record<Side, { Name: HTMLElement; Games: HTMLElement; Points: HTMLElement }>;
+    private readonly Cells: Record<Side, { Name: HTMLElement; Games: HTMLElement; Points: HTMLElement; Serve: HTMLElement }>;
+    private readonly Prompt = Make("div", "hud-chip hud-prompt");
+    private ShownServer: Side | null = null;
     private readonly Display = Make("div", "hud-panel");
     private readonly Views = Make("div", "hud-views");
     private ShownScore: Score | null = null;
@@ -46,9 +48,12 @@ export class CourtOverlay {
             Disc.style.background = Colour;
             Badge.append(Disc);
             const Games = Make("div", "score-games", "0"), Points = Make("div", "score-points", "0");
-            Line.append(Name, Badge, Games, Points);
+            // A small ball beside the points marks whose serve it is.
+            const Serve = Make("div", "score-serve");
+            Serve.append(Make("span", ""));
+            Line.append(Name, Badge, Games, Points, Serve);
             this.Board.append(Line);
-            return { Name, Games, Points };
+            return { Name, Games, Points, Serve };
         };
         this.Cells = { Near: Row("#c83446"), Far: Row("#253648") };
         this.Board.setAttribute("role", "status");
@@ -83,9 +88,10 @@ export class CourtOverlay {
         BottomRight.append(this.Views, this.Display, Toggles);
 
         const Legend = Make("div", "hud-chip hud-legend",
-            "MOUSE  move racket   ·   W / S  face down / up   ·   A / D  face right / left   ·   SPACE  new ball"
-            + "   ·   [ / ]  slower / faster   ·   P  pause   ·   F  follow camera   ·   M  match");
-        this.Root.append(TopLeft, Legend, BottomRight);
+            "MOUSE  move racket   ·   DOUBLE-CLICK  toss to serve   ·   W / S  face down / up   ·   A / D  face right / left"
+            + "   ·   SPACE  next point   ·   [ / ]  slower / faster   ·   P  pause   ·   F  follow camera   ·   M  match");
+        this.Prompt.hidden = true;
+        this.Root.append(TopLeft, Legend, this.Prompt, BottomRight);
         this.SetOpponent("CPU", "Computer");
     }
 
@@ -94,6 +100,20 @@ export class CourtOverlay {
 
     /** The game speed, or that it is paused, set by the game loop when either changes. */
     ShowSpeed(Line: string): void { this.Speed.textContent = Line; }
+
+    /**
+     * Whose serve it is (null while balls are fed) and what the player is waiting for, e.g.
+     * "DOUBLE-CLICK TO SERVE"; an empty Line hides the prompt. Called every frame, so the page
+     * changes only when either does.
+     */
+    ShowService(Server: Side | null, Line: string): void {
+        if (Server !== this.ShownServer) {
+            this.ShownServer = Server;
+            for (const Each of ["Near", "Far"] as Side[]) this.Cells[Each].Serve.classList.toggle("serving", Each === Server);
+        }
+        if (this.Prompt.textContent !== Line) this.Prompt.textContent = Line;
+        this.Prompt.hidden = Line === "";
+    }
 
     ShowDisplaySettings(): void { this.Display.hidden = false; }
 

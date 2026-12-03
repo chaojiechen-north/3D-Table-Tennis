@@ -58,13 +58,29 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
     through the rally's seats. Reasons are templates with `{Near}`/`{Far}` placeholders:
     `Point.Reason(Names)` names them, and `Point.Mirrored()` gives the other end's view. Feeds count
     as the far end's stroke. A stalled rally is a let after 4 s. Doubles order of play (2.8.3) is not judged.
+    A served rally (`BeginServe`) is judged under 2.6 first: toss ≥ `LeastToss` (16 cm), struck falling,
+    behind the end line; server's court then receiver's; a net-touching good serve is a let (2.9.1.1).
+    `BeginServed` starts at the struck service, for a remote server whose machine judged the toss.
   - `Scoreboard` keeps the score by end under ITTF 2.11.1 and 2.12.1: games to 11 (win by 2 from 10-all), best of five.
+    It also keeps the order of service (2.13): `Server()` rotates every 2 points, every point from 10-all,
+    and the first server alternates by game; the caller draws the match's first server (`SetFirstServer`).
+  - Serving (on by default from `main.ts`, `?serve=off` for the drills): the ball rests in the server's
+    hand (`Rally.HandOf`); `Rally.Toss()` (a double-click) throws it up `TossRise`; the lift meets the
+    falling toss; the player's struck serve goes through `ShotAssist.Serve` then `ServeAssist.Correct`.
+    The computer tosses after `ServeDelay` and plays one of `Serves.Presets`, each solved once
+    (`Serves.Solve`) to bounce on its own court and then on its spot of the player's.
   - `Feeder` cycles its five `Drills`, each solved once by `LaunchSolver` (lazily, on first use).
-  - `ShotAssist`: direction from `KeyAim` (20°) per held A/D plus `SwipeAim` (3°) per m/s of sideways
-    motion; power is pace = `PaceAtRest` + `PacePerPush` × forward push on the arc that lands a
-    `RefPace` ball mid-court; both blended with the raw contact by contact quality; spin from a real
-    `Contact.Bounce` brushed by the whole sideways motion. Rejected by the owner: the earlier
-    version's target box, landing search and rescue.
+  - `ShotAssist`: the **swing decides the direction**, always (owner, Dec 2026, after a serve swung
+    left flew right): `AimOf` = the racket's travel heading, atan(sideways / max(forward, `LeastPush`)),
+    plus `KeyAim` (20°) per held A/D, within `MostAim`; never blended with the face or the contact. The
+    camera counts only through how the mouse moves the racket, so from a corner view a swing up the
+    screen goes corner to corner. Power: pace = `PaceAtRest` + `PacePerPush` × `PushAlong` (halfway
+    between the swing's speed along its heading and its forward part, "lower it a bit, like in the
+    middle") on the arc that lands a `RefPace` ball mid-court. Spin is worked out in the face's frame
+    (`FaceHeading`, the camera's way plus the keys), against the ball squared to the face, brushed by
+    the swing's part across the face × `SwipeSpin` (2.5): a swing along the face flies straight, one
+    across it curves; capped at `MaxSidespin` (80 rev/s). The curve is left to show. Rejected by the
+    owner: the earlier version's target box, landing search and rescue.
   - `Opponent` (always written for the far end) reacts after `ReactionTime`, moves at `MoveSpeed`,
     steps in for short balls, and aims by scanning face angles through `Aiming` (contact + flight)
     until a return clears the net onto its target. `Mirrored` wraps any far-end agent to play the near end.
@@ -75,7 +91,8 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
   for tests, with latency and jitter), `WebSocketTransport` (a seat in a relay room), `NetSession`
   (pumped every frame), `Relay.ts` (the relay's protocol and room codes).
   - Hitter authority: each machine decides its own player's hits and sends `Hit`; the host
-    referees, spawns each ball (`Spawn`) toward a random end and sends each call (`Point`). A point
+    referees, says whose serve each rally is (`Serve`; or with serving off, spawns a ball toward a
+    random end, `Spawn`) and sends each call (`Point`). The server's machine sends its `Toss`. A point
     the host wins is held `RemoteGrace` (0.15 game s) in case the other stroke is still coming.
   - Rooms hold 2 to 5 seats; the relay tags every relayed line with the sender's seat (`From`).
 - **`server/relay.ts`**: pairs players by room code and relays lines; serves `dist/` on the same port.
@@ -142,9 +159,4 @@ The camera is the player's stance: `GameLoop` calls `Hand.SetStance(Rig.Eye(), R
 
 1. Racket tilt: the owner wants about 45° again; two held keys give atan(√2) ≈ 55°. Ask whether to
    cap the combined tilt or lower `CursorFollower.FaceTilt`.
-2. The player's own shots don't seem to spin: measure before changing anything (the display's
-   `BallView.MostShownRevs` squash, the mostly horizontal swing, `ShotAssist`'s curve correction and blend).
-3. Serving, to the owner's design: double-click tosses the ball (≥16 cm, struck on the way down,
-   [ITTF] 2.6); serve bounces on the server's side first; lets on net serves; service rotates every
-   2 points and every point from 10-all. `ServeAssist` is ported and waits for it.
-4. Doubles: order of play (2.8.3) in the `Referee`, and the match code to fill four seats.
+2. Doubles: order of play (2.8.3) in the `Referee`, and the match code to fill four seats.

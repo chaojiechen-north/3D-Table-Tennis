@@ -20,14 +20,19 @@ export interface Shot {
 
 /**
  * The player's shot direction and power: the parts of the earlier version's ShotAssist the owner
- * kept. The direction follows the player's aim, the held A/D tilt and the sideways swipe, measured
- * from straight down the table. The power follows how fast the racket is pushed forward: the ball
- * leaves at a pace read from that push, on the arc that would land a ball of RefPace mid-court, so
- * a harder push flies faster and longer and too hard a one goes past the end line, while too soft
- * a one drops short or into the net. The spin is the contact's own. The earlier version's target
- * box, landing search and rescue are gone: nothing makes a shot land. The launch is turned so the
- * ball comes down on the aimed line even as its sidespin bends it. As there, a ball met near the
- * rim keeps more of the raw contact.
+ * kept. The direction is the way the racket is swung through the ball (SwipeHeading), in full,
+ * plus KeyAim for a held A or D, as the owner asked (December 2026, after recordings where a
+ * serve swung to the left flew right): the swing always decides it, however cleanly the ball is
+ * met and whichever way the face looks. The camera counts only through how the mouse moves the
+ * racket across the table, so from a corner view a swing up the screen goes corner to corner.
+ * The power follows how fast the racket is pushed
+ * forward: the ball leaves at a pace read from that push, on the arc that would land a ball of
+ * RefPace mid-court, so a harder push flies faster and longer and too hard a one goes past the end
+ * line, while too soft a one drops short or into the net. The spin is the contact's own, brushed
+ * by the swipe scaled up to a real racket's (SwipeSpin). The earlier version's target box,
+ * landing search and rescue are gone: nothing makes a shot land. The ball leaves along the aimed
+ * line and its sidespin bends it off that line, as the owner asked to see. As there, a ball met
+ * near the rim keeps more of the raw contact.
  */
 export class ShotAssist {
     /**
@@ -35,7 +40,7 @@ export class ShotAssist {
      * adds. A 3 m/s push makes RefPace; the racket's full 6 m/s goes long.
      */
     static readonly PaceAtRest = 4.7;
-    static readonly PacePerPush = 0.8;
+    static readonly PacePerPush = 0.78;
 
     /**
      * TUNED: the mid-court arc clears the net by at least this much, m; a flatter one is raised,
@@ -49,27 +54,48 @@ export class ShotAssist {
     private static readonly Halvings = 12;
     private static readonly AcrossHalvings = 20;
 
+    /**
+     * TUNED: a serve's forward speed off a still racket, m/s, and what each m/s of forward push
+     * adds. A serve bounces on the server's own court first, so it wants less pace than a rally
+     * stroke: an ordinary 3 m/s push lands mid-court, a soft one meets the net and the racket's
+     * full 6 m/s goes long.
+     */
+    static readonly ServePaceAtRest = 4.0;
+    static readonly ServePacePerPush = 0.68;
+
+    /** TUNED: degrees of heading a fully held A or D adds to the swing's. */
+    static readonly KeyAim = 20;
+
+    /**
+     * TUNED: the least forward push the swing's heading is read against, m/s. The shot heads the
+     * way the racket travels, atan(sideways / forward); a racket barely pushed forward would turn
+     * any sideways drift into a right angle, so the forward part counts as at least this.
+     */
+    static readonly LeastPush = 1.0;
+
     /** TUNED: the pace, m/s, whose arc lands mid-court; a faster ball on the same arc carries further. */
     static readonly RefPace = 7.1;
 
     /** Mid-court: where a RefPace ball lands, as a fraction of the computer's half from the net. */
     private static readonly RefDepthFrac = 0.62;
 
+
     /**
-     * TUNED: degrees of heading for a fully held A or D. From the middle of the table a ball aimed
-     * this far comes down near the sideline, so from either side a full tilt that way goes out.
+     * TUNED: how many times the racket's sideways motion the contact is brushed by. A mouse swipe
+     * moves the racket at 1 to 4 m/s, a real stroke's racket at 10 m/s and more, so the brush is
+     * scaled up to a real one's: a firm 2 m/s swipe then spins the ball about 40 rev/s, as
+     * world-class serves average 40 to 50 (Yoshida et al., 1000 fps, 2009 World Championships).
      */
-    static readonly KeyAim = 20;
+    static readonly SwipeSpin = 2.5;
 
-    /** TUNED: degrees of heading per m/s of the racket's sideways motion; the racket's top speed swipes 18 degrees. */
-    static readonly SwipeAim = 3.0;
-
-    /** TUNED (earlier version): the most sidespin a swipe puts on the ball, rev/s. */
-    static readonly MaxSidespin = 50;
+    /**
+     * The most sidespin (and, on a serve, topspin) a swipe puts on the ball, rev/s: about the most
+     * measured on elite junior serves, 83 rev/s (Yoshida et al.).
+     */
+    static readonly MaxSidespin = 80;
 
     /** Straight down the table toward the computer, and the player's right. */
     private static readonly Ahead = new Vec3(0, 0, -1);
-    private static readonly Right = new Vec3(1, 0, 0);
 
     /** No aim heads further across than this, degrees. */
     static readonly MostAim = 45;
@@ -93,10 +119,6 @@ export class ShotAssist {
     /** TUNED (earlier version): trial flights step at 4x the game's step, well inside a centimetre of landing. */
     private static readonly TrialStep = 1.0 / 120;
 
-    /** Turns of the launch to bring a curving ball down on the aimed line, and when it is on it, degrees. */
-    private static readonly Reaims = 4;
-    private static readonly OnLine = 0.2;
-
     private LastShot: Shot | null = null;
 
     /** The last shot, or null before the first. */
@@ -105,26 +127,25 @@ export class ShotAssist {
     /**
      * The ball leaving the player's racket. Incoming is the ball at the start of the step it was
      * struck in, Struck the engine's contact result, Racket the racket as it struck, Moving its
-     * smoothed velocity (CursorFollower.Moving), m/s, and KeyTilt the held A/D, -1 (left) to 1.
-     * A ball the contact sends back toward the player's own end is left as it is.
+     * smoothed velocity (CursorFollower.Moving), m/s, and KeyTilt the held A/D, -1 (left) to 1. The
+     * ball goes the way the racket swings (AimOf); the push along that way is the power. A ball
+     * the contact sends back toward the player's own end is left as it is.
      */
     Shoot(Incoming: BallState, Struck: BallState, Racket: RacketPose, Moving: Vec3, KeyTilt: number): BallState {
         const Velocity = Struck.Velocity;
         if (Velocity.Z >= 0) return Struck;
         const Physical = ShotAssist.Heading(Velocity);
-        const Aimed = Clamp(KeyTilt * ShotAssist.KeyAim + Moving.X * ShotAssist.SwipeAim, -ShotAssist.MostAim, ShotAssist.MostAim);
+        const Aimed = ShotAssist.AimOf(Moving, KeyTilt);
         const Clean = ShotAssist.ContactQuality(Incoming, Struck.Position, Racket);
         const Steer = ShotAssist.AssistFloor + (1 - ShotAssist.AssistFloor) * Clean;
-        const Wanted = Physical + (Aimed - Physical) * Steer;
+        // The swing always decides the direction, however the ball was met; Steer still blends the pace and spin.
+        const Wanted = Aimed;
 
         // The power: the arc that lands a RefPace ball with this spin mid-court on the wanted line,
         // its rise kept and its forward speed scaled to the push's pace, so more pace carries further.
-        const Pace = ShotAssist.PaceAtRest + ShotAssist.PacePerPush * Math.max(0, -Moving.Z);
-        // The spin: the contact brushed by the racket's whole sideways motion. Swing cuts the swipe to
-        // a quarter so that chasing the ball cannot throw it wide; here the direction is the aim's,
-        // so the swipe can spin the ball in full.
-        const Brush = Swing.Read(Moving, ShotAssist.Ahead).PlusScaled(ShotAssist.Right, Moving.X * (1 - Swing.SideShare));
-        const Spun = Contact.Bounce(Incoming, Racket.Normal, Brush, Surface.Racket).Spin;
+        const Way = ShotAssist.Along(Aimed);
+        const Pace = ShotAssist.PaceAtRest + ShotAssist.PacePerPush * ShotAssist.PushAlong(Moving, Way);
+        const Spun = Contact.Bounce(ShotAssist.Square(Incoming, ShotAssist.FaceHeading(Racket)), Racket.Normal, ShotAssist.Brush(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))), Surface.Racket).Spin;
         const Top = SpinVector.TopRevs(Velocity, Spun), Side = Clamp(SpinVector.SideRevs(Spun), -ShotAssist.MaxSidespin, ShotAssist.MaxSidespin);
         const At = Struck.Position;
         const Depth = -ShotAssist.RefDepthFrac * TableSpec.HalfLength;
@@ -134,18 +155,38 @@ export class ShotAssist {
         const Powered = new BallState(At, Vec3.Lerp(Velocity, Planned, Steer),
                                       Vec3.Lerp(Struck.Spin, SpinVector.Of(Planned, Top, Side), Steer));
 
-        // Turned onto the wanted line, then on until the landing is on it: sidespin bends the flight,
-        // so a curving ball sets off to one side of the line and comes back onto it.
-        let Turn = Wanted - ShotAssist.Heading(Powered.Velocity);
-        let Result = ShotAssist.Turned(Powered, Turn);
-        for (let Pass = 0; Pass < ShotAssist.Reaims; Pass++) {
-            const Flat = LaunchSolver.Landing(Result, ShotAssist.TrialStep).Minus(Struck.Position);
-            if (Flat.Z >= 0) break;
-            const Miss = Wanted - ShotAssist.Heading(Flat);
-            if (Math.abs(Miss) < ShotAssist.OnLine) break;
-            Turn += Miss;
-            Result = ShotAssist.Turned(Powered, Turn);
-        }
+        // Turned onto the wanted line and left there: its sidespin bends it off the line, as it should be seen to.
+        const Result = ShotAssist.Turned(Powered, Wanted - ShotAssist.Heading(Powered.Velocity));
+        this.LastShot = { AimedDegrees: Wanted, PhysicalDegrees: Physical, Pace: Result.Velocity.Length(), Clean };
+        return Result;
+    }
+
+    /**
+     * The ball leaving the player's racket as a service, read as Shoot reads a stroke: the
+     * direction is the way the racket swings, the forward speed the push along it (ServePaceAtRest and
+     * ServePacePerPush), and the spin is the contact's, brushed by the whole sideways motion. The
+     * rise or fall is the contact's own: nothing here places a bounce. The Rally passes the result
+     * to ServeAssist, which alone sees that the first bounce is on the server's court.
+     */
+    Serve(Incoming: BallState, Struck: BallState, Racket: RacketPose, Moving: Vec3, KeyTilt: number): BallState {
+        const Velocity = Struck.Velocity;
+        if (Velocity.Z >= 0) return Struck;
+        const Physical = ShotAssist.Heading(Velocity);
+        const Aimed = ShotAssist.AimOf(Moving, KeyTilt);
+        const Clean = ShotAssist.ContactQuality(Incoming, Struck.Position, Racket);
+        const Steer = ShotAssist.AssistFloor + (1 - ShotAssist.AssistFloor) * Clean;
+        // The swing always decides the direction, however the ball was met; Steer still blends the pace and spin.
+        const Wanted = Aimed;
+        const Way = ShotAssist.Along(Aimed);
+        const Pace = ShotAssist.ServePaceAtRest + ShotAssist.ServePacePerPush * ShotAssist.PushAlong(Moving, Way);
+        const Spun = Contact.Bounce(ShotAssist.Square(Incoming, ShotAssist.FaceHeading(Racket)), Racket.Normal, ShotAssist.Brush(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))), Surface.Racket).Spin;
+        // A falling ball caught on the blade's rim is brushed to a spin no swing gives; a serve's spin is held to the swipe's most.
+        const Top = Clamp(SpinVector.TopRevs(Velocity, Spun), -ShotAssist.MaxSidespin, ShotAssist.MaxSidespin);
+        const Side = Clamp(SpinVector.SideRevs(Spun), -ShotAssist.MaxSidespin, ShotAssist.MaxSidespin);
+        const Planned = ShotAssist.Ahead.Scale(Pace).PlusScaled(Vec3.Up, Velocity.Y);
+        const Powered = new BallState(Struck.Position, Vec3.Lerp(new Vec3(0, Velocity.Y, -Math.hypot(Velocity.X, Velocity.Z)), Planned, Steer),
+                                      Vec3.Lerp(ShotAssist.Turned(Struck, -Physical).Spin, SpinVector.Of(Planned, Top, Side), Steer));
+        const Result = ShotAssist.Turned(Powered, Wanted);
         this.LastShot = { AimedDegrees: Wanted, PhysicalDegrees: Physical, Pace: Result.Velocity.Length(), Clean };
         return Result;
     }
@@ -194,6 +235,71 @@ export class ShotAssist {
             Ball = Next;
         }
         return -1;
+    }
+
+    /**
+     * The heading a stroke is aimed along, degrees right of straight: the way the racket travels
+     * through the ball (SwipeHeading) plus KeyAim for each held A/D (KeyTilt, -1 to 1), held
+     * within MostAim.
+     */
+    static AimOf(Moving: Vec3, KeyTilt: number): number {
+        return Clamp(ShotAssist.SwipeHeading(Moving) + KeyTilt * ShotAssist.KeyAim, -ShotAssist.MostAim, ShotAssist.MostAim);
+    }
+
+    /** The racket's horizontal travel as a heading, degrees right of straight, its forward part read as at least LeastPush. */
+    static SwipeHeading(Moving: Vec3): number {
+        return ToDegrees(Math.atan2(Moving.X, Math.max(-Moving.Z, ShotAssist.LeastPush)));
+    }
+
+    /**
+     * The swing the contact is brushed by for spin: Swing's reading of the push along Way and the
+     * lift, with the sideways motion across Way in full (Swing cuts it to a quarter so a chase
+     * cannot throw the ball wide), scaled up SwipeSpin times to a real racket's. The shots pass the
+     * way the face looks (FaceHeading) as Way: the swipe aims the ball, and its part across the
+     * face is what spins it.
+     */
+    private static Brush(Moving: Vec3, Way: Vec3): Vec3 {
+        const Across = Way.Cross(Vec3.Up).Normalized();
+        return Swing.Read(Moving, Way).PlusScaled(Across, Moving.Dot(Across) * (ShotAssist.SwipeSpin - Swing.SideShare));
+    }
+
+    /**
+     * Incoming as though it arrived square to a face looking Aimed degrees: turned about the
+     * vertical, its spin with it, so that it comes straight at the face. The face's angle across
+     * the ball's line would brush it to sidespin of its own and curve a plain stroke off the line
+     * the face looks along; the owner wants the curve to come from the swipe, so the spin is
+     * worked out against a square ball. A ball falling straight down (a toss) is already square.
+     */
+    private static Square(Incoming: BallState, Aimed: number): BallState {
+        const V = Incoming.Velocity;
+        if (Math.hypot(V.X, V.Z) < 1e-9) return Incoming;
+        return ShotAssist.Turned(Incoming, Aimed - ShotAssist.Heading(new Vec3(-V.X, 0, -V.Z)));
+    }
+
+    /**
+     * The way the racket's face looks across the table, degrees right of straight (the camera's
+     * way, turned by the tilt keys); straight for a face turned flat up or down. The spin is worked
+     * out in this frame: a swing along it brushes nothing across the face and the ball flies
+     * straight; a swing across it brushes the ball to sidespin and it curves.
+     */
+    private static FaceHeading(Racket: RacketPose): number {
+        const Across = new Vec3(Racket.Normal.X, 0, Racket.Normal.Z);
+        return Across.Length() < 1e-6 || Across.Z >= 0 ? 0 : ShotAssist.Heading(Across);
+    }
+
+    /**
+     * TUNED (the owner, December 2026: "too much power, lower it a bit, like in the middle"): the
+     * push read as the power, m/s, halfway between the swing's whole speed along Way and its part
+     * straight down the table. Read along Way alone, a diagonal swing hit harder than the same
+     * swing straight on; the forward part alone undercounts a swing toward a corner.
+     */
+    private static PushAlong(Moving: Vec3, Way: Vec3): number {
+        return Math.max(0, (Moving.Dot(Way) + Moving.Dot(ShotAssist.Ahead)) / 2);
+    }
+
+    /** The horizontal unit direction Degrees right of straight down the table toward the computer. */
+    private static Along(Degrees: number): Vec3 {
+        return new Vec3(Math.sin(ToRadians(Degrees)), 0, -Math.cos(ToRadians(Degrees)));
     }
 
     /** Degrees right of straight down the table toward the computer (-Z), of a horizontal direction. */

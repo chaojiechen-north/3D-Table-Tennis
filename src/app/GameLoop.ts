@@ -164,5 +164,9 @@ export class GameLoop {
         this.World.PlaceBall(View.Ball.Position);
         this.Hud.ShowSpin(SpinLine.Describe(View.Ball));
         this.Hud.ShowScore(this.Game.Score(), this.Game.LastPoint());
+        const Prompt = !this.Game.Serving() ? ""
+            : this.Game.AwaitingToss() ? "DOUBLE-CLICK TO SERVE"
+            : this.Game.AwaitingTheirToss() ? (this.Online() ? "OPPONENT TO SERVE" : "COMPUTER TO SERVE") : "";
+        this.Hud.ShowService(this.Game.Server(), Prompt);
     }
 }

@@ -92,6 +92,13 @@ html, body {
 .score-games, .score-points { width: 30px; color: var(--ink); font-size: 15px; font-weight: 700; }
 .score-games { background: #294d69; }
 .score-points { background: #32758b; }
+.score-row > .score-serve { width: 16px; background: #d4e5e7; }
+.score-serve span { width: 7px; height: 7px; border-radius: 50%; background: #f08a1c; display: block; visibility: hidden; }
+.score-serve.serving span { visibility: visible; }
+.hud-prompt {
+  position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%);
+  font-size: 14px; font-weight: 700; letter-spacing: 0.08em; padding: 9px 18px;
+}
 
 .match {
   position: absolute; inset: 0;

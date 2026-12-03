@@ -74,6 +74,9 @@ export class Opponent implements RacketAgent {
     /** TUNED: the fastest its racket moves across and up or down, m/s. */
     static readonly MoveSpeed = 2.0;
 
+    /** TUNED: how long its racket follows through after its service leaves it, s: seen, never felt, since the served ball is already away. */
+    private static readonly ServeSwing = 0.08;
+
     /** It looks again at where it will meet the ball every this many steps, as its read of the ball sharpens. */
     private static readonly LookEvery = 24;
 
@@ -98,6 +101,12 @@ export class Opponent implements RacketAgent {
 
     /** Where it waits for this ball: its stand, or stepped in to meet a short one. */
     private Home = Opponent.StandZ;
+
+    /** How much of its service's follow-through is left, s. */
+    private Serving = 0;
+
+    /** Its service has just left its racket: it follows through for ServeSwing. */
+    Served(): void { this.Serving = Opponent.ServeSwing; }
 
     /**
      * Moves for one step of Seconds: x and y toward where it will meet the ball, at MoveSpeed and
@@ -135,7 +144,8 @@ export class Opponent implements RacketAgent {
             }
         }
         const Arriving = Incoming && At.Z > Z && At.Z - Z < Opponent.SwingFrom;
-        if (Arriving) Z = Math.min(Z + this.Swing * Seconds, this.Home + Opponent.SwingReach);
+        if (this.Serving > 0) this.Serving -= Seconds;
+        if (Arriving || this.Serving > 0) Z = Math.min(Z + this.Swing * Seconds, this.Home + Opponent.SwingReach);
         else Z = Opponent.Footwork(Z, this.Home, Seconds);
         const Across = new Vec3(this.Centre.X, this.Centre.Y, 0).MovedToward(new Vec3(this.ToX, this.ToY, 0), Opponent.MoveSpeed * Seconds);
         this.Centre = new Vec3(Across.X, Across.Y, Z);

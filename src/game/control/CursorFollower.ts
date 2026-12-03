@@ -50,6 +50,9 @@ export class CursorFollower {
     private Normal: Vec3 = CursorFollower.Square;
     private LiftTo: number = ReachEnvelope.HitY;
 
+    /** While serving: the nearest to the net the racket may come, m along Z; null leaves the whole reach envelope. */
+    private LeastZ: number | null = null;
+
     /** The racket's velocity, smoothed over Swing.Smoothing, m/s. */
     private MovingNow: Vec3 = Vec3.Zero;
 
@@ -96,6 +99,12 @@ export class CursorFollower {
     }
 
     /**
+     * Holds the racket no nearer the net than Z (null lets it go again), whatever the cursor
+     * points at: the rally keeps a server behind their end line while the ball is in their hand.
+     */
+    HoldBehind(Z: number | null): void { this.LeastZ = Z !== null && Number.isFinite(Z) ? Z : null; }
+
+    /**
      * The face keys, each axis in [-1, 1]: Up +1 turns the face up (open), -1 down (closed); Right
      * +1 turns it toward the player's right, -1 left, both relative to the way the player faces.
      * Held, not accumulated.
@@ -111,7 +120,8 @@ export class CursorFollower {
      * where the racket now is, at no more than RollSpeed.
      */
     Advance(Seconds: number): void {
-        const Across = new Vec3(this.Centre.X, this.TargetAt.Y, this.Centre.Z).MovedToward(this.TargetAt, CursorFollower.TrackSpeed * Seconds);
+        const Toward = this.LeastZ === null || this.TargetAt.Z >= this.LeastZ ? this.TargetAt : new Vec3(this.TargetAt.X, this.TargetAt.Y, this.LeastZ);
+        const Across = new Vec3(this.Centre.X, this.TargetAt.Y, this.Centre.Z).MovedToward(Toward, CursorFollower.TrackSpeed * Seconds);
         const Height = this.Centre.Y + Clamp(this.LiftTo - this.Centre.Y, -CursorFollower.LiftSpeed * Seconds, CursorFollower.LiftSpeed * Seconds);
         const Was = this.Centre;
         this.Centre = new Vec3(Across.X, Height, Across.Z);

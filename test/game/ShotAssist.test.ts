@@ -72,54 +72,135 @@ test("APushIsThePowerAndTooMuchGoesLong", () => {
 });
 
 /**
- * The owner's ask: swiping spins the ball. For every drill, met square and pushed at 2 m/s, a
- * sideways swipe of 2 and then 4 m/s puts more and more sidespin on it, the 4 m/s swipe at least
- * twice what the contact alone gives (which feels only a quarter of the swipe); and the ball
- * still comes down within a degree of the line it was aimed along, however it curves.
+ * The ball as it leaves a hit by a racket with Normal, moving at Moving, with A/D held at Tilt,
+ * met OffCentre metres across the blade from its middle; and the aim it was given.
  */
-test("ASwipeSpinsTheBall", () => {
+function Struck(Ball: BallState, Normal: Vec3, Moving: Vec3, Tilt = 0, OffCentre = 0): { Shot: BallState; Aimed: number } {
+    const Across = Normal.Cross(Vec3.Up).Normalized();
+    const Racket = new RacketPose(Ball.Position.PlusScaled(Normal, -RacketSpec.BladeThickness).PlusScaled(Across, OffCentre), Normal, 0);
+    const Shots = new ShotAssist();
+    const Shot = Shots.Shoot(Ball, Contact.Bounce(Ball, Normal, Swing.Read(Moving, Forward), Surface.Racket), Racket, Moving, Tilt);
+    return { Shot, Aimed: Shots.Last()!.AimedDegrees };
+}
+
+/**
+ * The owner's ask (December 2026): swiping spins the ball as a real stroke would, and the curve can
+ * be seen. For every drill, met square and pushed at 2 m/s, a sideways swipe of 2 and then 4 m/s
+ * puts more and more sidespin on it: the 2 m/s swipe 30 rev/s or more, about the 40 to 50 rev/s
+ * world-class serves average (Yoshida et al., 2009 World Championships), and the 4 m/s swipe at
+ * least twice what the raw contact gives. The ball leaves along the line it was aimed along,
+ * within a degree, and then curves off it the way the Magnus force (w x v) pushes a ball with
+ * that sidespin, by 15 cm or more at the 4 m/s swipe.
+ */
+test("ASwipeSpinsTheBallAndItsCurveShows", () => {
     let Measured = "";
     let AllRight = true;
     for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
         const Ball = Met(Drill);
         const Spin = [0, 0, 0];
-        let Raw = 0, WorstMiss = 0;
+        let Raw = 0, WorstLeave = 0, Curve = 0, CurveWay = true;
         for (let Each = 0; Each < 3; Each++) {
             const Moving = new Vec3(2.0 * Each, 0, -2);
-            const Racket = new RacketPose(Ball.Position.PlusScaled(Forward, -RacketSpec.BladeThickness), Forward, 0);
-            const Struck = Contact.Bounce(Ball, Forward, Swing.Read(Moving, Forward), Surface.Racket);
-            const Shots = new ShotAssist();
-            const Shot = Shots.Shoot(Ball, Struck, Racket, Moving, 0);
+            const { Shot, Aimed } = Struck(Ball, Forward, Moving);
             Spin[Each] = Math.abs(SpinVector.SideRevs(Shot.Spin));
-            if (Each === 2) Raw = Math.abs(SpinVector.SideRevs(Struck.Spin));
-            const Landed = ShotAssist.Heading(LaunchSolver.Landing(Shot, FixedClock.Step).Minus(Ball.Position));
-            WorstMiss = Math.max(WorstMiss, Math.abs(Landed - Shots.Last()!.AimedDegrees));
+            WorstLeave = Math.max(WorstLeave, Math.abs(ShotAssist.Heading(Shot.Velocity) - Aimed));
+            if (Each < 2) continue;
+            Raw = Math.abs(SpinVector.SideRevs(Contact.Bounce(Ball, Forward, Swing.Read(Moving, Forward), Surface.Racket).Spin));
+            // Across the line of flight, how far the landing is from where the launch line would have put it.
+            const Down = LaunchSolver.Landing(Shot, FixedClock.Step);
+            const Line = new Vec3(Shot.Velocity.X, 0, Shot.Velocity.Z).Normalized();
+            const Off = Down.Minus(Shot.Position);
+            const Across = Line.Cross(Vec3.Up).Dot(new Vec3(Off.X, 0, Off.Z));   // + is to the line's right
+            const Magnus = Shot.Spin.Cross(Shot.Velocity).Dot(Line.Cross(Vec3.Up));
+            Curve = Math.abs(Across);
+            CurveWay = Math.sign(Across) === Math.sign(Magnus);
         }
-        AllRight &&= Spin[0] < Spin[1] && Spin[1] < Spin[2] && Spin[2] >= 2 * Raw && WorstMiss < 1;
+        AllRight &&= Spin[0] < Spin[1] && Spin[1] < Spin[2] && Spin[1] >= 30 && Spin[2] >= 2 * Raw
+                  && WorstLeave < 1 && Curve >= 0.15 && CurveWay;
         Measured += `${Feeder.Drills[Drill].Name}: sidespin ${Spin[0].toFixed(1)}, ${Spin[1].toFixed(1)}, ${Spin[2].toFixed(1)} rev/s `
-                  + `(contact alone ${Raw.toFixed(1)}), off the line ${WorstMiss.toFixed(2)} deg; `;
+                  + `(raw contact ${Raw.toFixed(1)}), leaves ${WorstLeave.toFixed(2)} deg off the aim, curves ${(Curve * 100).toFixed(0)} cm `
+                  + `${CurveWay ? "the Magnus way" : "AGAINST Magnus"}; `;
+    }
+    Check(AllRight, Measured);
+});
+
+/** A face looking Degrees right of straight down the table (the camera's way), level. */
+const Looking = (Degrees: number) => new Vec3(Math.sin(Degrees * Math.PI / 180), 0, -Math.cos(Degrees * Math.PI / 180));
+
+/**
+ * The owner's ask (December 2026, after a serve swung to the left flew right): the ball goes the
+ * way the racket swings, whichever way the face looks and however near the rim it is met. For
+ * every drill, a face looking 0 or 30 degrees either way (the camera's way), a swing to the left,
+ * straight on or to the right (3 m/s forward, 0 or 2 m/s across), met mid-blade or 6.5 cm off
+ * the middle, leaves within a degree of the swing's own heading, on the swing's side of straight.
+ * A held A or D adds KeyAim to it, within a degree.
+ */
+test("TheBallGoesTheWayTheRacketSwings", () => {
+    let Measured = "";
+    let AllRight = true;
+    for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
+        const Ball = Met(Drill);
+        let Worst = 0, WrongSide = 0;
+        for (const Degrees of [-30, 0, 30]) for (const Side of [-2, 0, 2]) for (const OffCentre of [0, 0.065]) {
+            const Moving = new Vec3(Side, 0, -3);
+            const Leaves = ShotAssist.Heading(Struck(Ball, Looking(Degrees), Moving, 0, OffCentre).Shot.Velocity);
+            Worst = Math.max(Worst, Math.abs(Leaves - ShotAssist.SwipeHeading(Moving)));
+            if (Side !== 0 && Math.sign(Leaves) !== Math.sign(Side)) WrongSide++;
+        }
+        const Keyed = (Tilt: number) => ShotAssist.Heading(Struck(Ball, Forward, new Vec3(0, 0, -2), Tilt).Shot.Velocity);
+        const Left = Keyed(-1), RightKey = Keyed(1);
+        AllRight &&= Worst < 1 && WrongSide === 0 && Math.abs(Left + ShotAssist.KeyAim) < 1 && Math.abs(RightKey - ShotAssist.KeyAim) < 1;
+        Measured += `${Feeder.Drills[Drill].Name}: worst ${Worst.toFixed(2)} deg off the swing over 18 faces, swings and contacts, ${WrongSide} on the wrong side; `
+                  + `A ${Signed(Left, 1)}, D ${Signed(RightKey, 1)} deg; `;
     }
     Check(AllRight, Measured);
 });
 
 /**
- * The owner's ask: the ball goes where the player aims. For every drill, holding D sends the
- * return to the right of where it was struck and holding A to the left, landing within a
- * degree of the aimed line however its spin curves it; with neither held, between the two.
+ * The owner's recording (2026-12-02 21:57): a serve from the near-right corner, the camera (and
+ * so the face) turned a little to the right, swung up and to the left toward the far-left corner,
+ * flew right. A toss falls straight down, so nothing but the swing can send it sideways. Struck
+ * by that swing (1.5 m/s to the left, 2.5 m/s forward) mid-blade and 6 cm off the middle, the
+ * served ball leaves to the left, within a degree of the swing's heading.
  */
-test("TheBallGoesWhereTheyAim", () => {
+test("AServeSwungLeftGoesLeftWhicheverWayTheCameraLooks", () => {
     let Measured = "";
     let AllRight = true;
-    for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
-        const Ball = Met(Drill);
-        const From = Ball.Position;
-        const Left = ShotAssist.Heading(Landing(Ball, -1, 0).Minus(From));
-        const Straight = ShotAssist.Heading(Landing(Ball, 0, 0).Minus(From));
-        const RightAim = ShotAssist.Heading(Landing(Ball, 1, 0).Minus(From));
-        const Ok = Left < 0 && RightAim > 0 && Left < Straight && Straight < RightAim
-                && Math.abs(Left + ShotAssist.KeyAim) < 1 && Math.abs(RightAim - ShotAssist.KeyAim) < 1;
-        AllRight &&= Ok;
-        Measured += `${Feeder.Drills[Drill].Name}: A ${Signed(Left, 1)}, none ${Signed(Straight, 1)}, D ${Signed(RightAim, 1)} deg; `;
+    const Toss = new BallState(new Vec3(0.5, 0.3, 1.5), new Vec3(0, -2.5, 0), Vec3.Zero);
+    const Moving = new Vec3(-1.5, 0, -2.5);
+    for (const Camera of [0, 15, 30]) for (const OffCentre of [0, 0.06]) {
+        const Face = Looking(Camera), Across = Face.Cross(Vec3.Up).Normalized();
+        const Racket = new RacketPose(Toss.Position.PlusScaled(Face, -RacketSpec.BladeThickness).PlusScaled(Across, OffCentre), Face, 0);
+        const Served = new ShotAssist().Serve(Toss, Contact.Bounce(Toss, Face, Swing.Read(Moving, Forward), Surface.Racket), Racket, Moving, 0);
+        const Leaves = ShotAssist.Heading(Served.Velocity);
+        AllRight &&= Leaves < 0 && Math.abs(Leaves - ShotAssist.SwipeHeading(Moving)) < 1;
+        Measured += `camera ${Camera} deg, ${(OffCentre * 100).toFixed(0)} cm off the middle: leaves ${Signed(Leaves, 1)} deg (swing ${Signed(ShotAssist.SwipeHeading(Moving), 1)}); `;
+    }
+    Check(AllRight, Measured);
+});
+
+/**
+ * The owner's test (December 2026): from a corner view, no tilt keys, only the camera and the
+ * swipe, a plain stroke goes corner to corner. A ball met near the player's near-left corner by a
+ * face looking toward the computer's far-right corner (as a camera there looks), and pushed along
+ * that way at an ordinary 3 m/s, lands on the computer's court ([ITTF] 2.7.1), on its right half,
+ * within 20 cm of the line from where it was struck toward that corner. Mirrored, likewise.
+ */
+test("APlainStrokeFromACornerViewGoesCornerToCorner", () => {
+    let Measured = "";
+    let AllRight = true;
+    for (const Side of [-1, 1]) {
+        const From = new Vec3(0.65 * Side, 0.25, 1.6);
+        const Ball = new BallState(From, new Vec3(0, 1.2, 5.5), Vec3.Zero);
+        const Corner = new Vec3(-TableSpec.HalfWidth * Side, 0, -TableSpec.HalfLength);
+        const Way = new Vec3(Corner.X - From.X, 0, Corner.Z - From.Z).Normalized();
+        const { Shot } = Struck(Ball, Way, Way.Scale(3));
+        const Down = LaunchSolver.Landing(Shot, FixedClock.Step);
+        const Off = Math.abs(Way.Cross(Vec3.Up).Dot(new Vec3(Down.X - From.X, 0, Down.Z - From.Z)));
+        const OnTheirHalf = Down.Z < 0 && Down.Z >= -TableSpec.HalfLength && Math.abs(Down.X) <= TableSpec.HalfWidth && Down.X * -Side > 0;
+        AllRight &&= OnTheirHalf && Off < 0.2;
+        Measured += `struck at x ${Signed(From.X, 2)} toward the corner at x ${Signed(Corner.X, 2)} (${Signed(ShotAssist.Heading(Way), 1)} deg): `
+                  + `leaves ${Signed(ShotAssist.Heading(Shot.Velocity), 1)} deg, lands at x ${Signed(Down.X, 2)} z ${Signed(Down.Z, 2)}, ${(Off * 100).toFixed(0)} cm off the line; `;
     }
     Check(AllRight, Measured);
 });
