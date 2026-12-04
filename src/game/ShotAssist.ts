@@ -89,6 +89,13 @@ export class ShotAssist {
     static readonly SwipeSpin = 2.5;
 
     /**
+     * TUNED (the owner, December 2026: "the more perpendicular the racket is to the ball ... the
+     * more spin"): how much more the brush counts for a swipe straight across the face than for one
+     * straight into it (Graze). A 45 degree swipe gets about 1.4 times the brush, a sideways one 1.6.
+     */
+    static readonly GrazeBoost = 0.6;
+
+    /**
      * The most sidespin (and, on a serve, topspin) a swipe puts on the ball, rev/s: about the most
      * measured on elite junior serves, 83 rev/s (Yoshida et al.).
      */
@@ -260,7 +267,19 @@ export class ShotAssist {
      */
     private static Brush(Moving: Vec3, Way: Vec3): Vec3 {
         const Across = Way.Cross(Vec3.Up).Normalized();
-        return Swing.Read(Moving, Way).PlusScaled(Across, Moving.Dot(Across) * (ShotAssist.SwipeSpin - Swing.SideShare));
+        const Sideways = Moving.Dot(Across);
+        return Swing.Read(Moving, Way).PlusScaled(Across, Sideways * (ShotAssist.SwipeSpin * ShotAssist.Graze(Moving, Across) - Swing.SideShare));
+    }
+
+    /**
+     * How much more a swipe spins the ball for crossing the face rather than pushing into it: 1 for a
+     * swing straight through the face, rising to 1 + GrazeBoost for one that only brushes across it
+     * (the sine of the swing's angle from the face's normal, on the table's plane). A thin contact
+     * spends its grip on spin rather than on pace, as a brushed serve does.
+     */
+    private static Graze(Moving: Vec3, Across: Vec3): number {
+        const Flat = Math.hypot(Moving.X, Moving.Z);
+        return Flat < 1e-9 ? 1 : 1 + ShotAssist.GrazeBoost * Math.abs(Moving.Dot(Across)) / Flat;
     }
 
     /**

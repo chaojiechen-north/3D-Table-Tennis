@@ -8,6 +8,7 @@ import { CameraRig } from "../../src/app/camera/CameraRig";
 import { OnPlane } from "../../src/app/input/CursorRay";
 import { FaceKeys } from "../../src/app/input/FaceKeys";
 import { SpinLine } from "../../src/app/SpinLine";
+import { TiltLine } from "../../src/app/TiltLine";
 import { Check, F } from "../Measure";
 
 // ---- SpinLine: the spin named as the player sees it: topspin and backspin by their sense, sidespin by which way it curves on screen.
@@ -27,34 +28,25 @@ test("SidespinSaysWhichWayItCurvesOnScreen", () => {
     expect(Of(new Vec3(0, 0, 6), 10, -30)).toBe("SPIN   topspin 10 rev/s   ·   sidespin 30 rev/s, curving left");
 });
 
-// ---- FaceKeys: W/S tilt the face down/up and A/D right/left, as the README's Controls table says.
+// ---- FaceKeys: taps of W/S tilt the face down/up and A/D right/left, as the README's Controls table says; Q levels it.
 
 test("EachKeyTiltsTheWayTheReadmeSays", () => {
-    for (const Each of [{ Key: "KeyW", Up: -1, Right: 0 }, { Key: "KeyS", Up: 1, Right: 0 }, { Key: "KeyA", Up: 0, Right: 1 }, { Key: "KeyD", Up: 0, Right: -1 }]) {
-        const Keys = new FaceKeys();
-        expect(Keys.Press(Each.Key), Each.Key + " is a face key").toBe(true);
-        expect(Keys.Up(), Each.Key + " up").toBe(Each.Up);
-        expect(Keys.Right(), Each.Key + " right").toBe(Each.Right);
-        Keys.Release(Each.Key);
-        expect(Keys.Up(), Each.Key + " released, up").toBe(0);
-        expect(Keys.Right(), Each.Key + " released, right").toBe(0);
-    }
-});
-
-test("OppositeKeysCancelAndFocusLossLetsGo", () => {
-    const Keys = new FaceKeys();
-    Keys.Press("KeyW");
-    Keys.Press("KeyS");
-    Keys.Press("KeyA");
-    expect(Keys.Up()).toBe(0);
-    expect(Keys.Right()).toBe(1);
-    Keys.ReleaseAll();
-    expect(Keys.Right()).toBe(0);
+    expect(FaceKeys.Tap("KeyW")).toEqual({ Up: -1, Right: 0 });
+    expect(FaceKeys.Tap("KeyS")).toEqual({ Up: 1, Right: 0 });
+    expect(FaceKeys.Tap("KeyA")).toEqual({ Up: 0, Right: 1 });
+    expect(FaceKeys.Tap("KeyD")).toEqual({ Up: 0, Right: -1 });
+    expect(FaceKeys.Tap("KeyQ")).toBe("Reset");
 });
 
 test("OtherKeysAreNotFaceKeys", () => {
-    const Keys = new FaceKeys();
-    for (const Other of ["KeyR", "KeyH", "Digit1", "ArrowUp"]) expect(Keys.Press(Other), Other + " is not a face key").toBe(false);
+    for (const Other of ["KeyR", "KeyH", "Digit1", "ArrowUp"]) expect(FaceKeys.Tap(Other), Other + " is not a face key").toBeNull();
+});
+
+/** The HUD's bar fills one cell per step and names the way the face turns. */
+test("TheTiltBarCountsTaps", () => {
+    expect(TiltLine.Describe(0, 0)).toBe("TILT   level");
+    expect(TiltLine.Describe(0, 3 / 9)).toBe("TILT   right ■■■□□□□□□ 3/9   ·   Q levels");
+    expect(TiltLine.Describe(-1, -1)).toBe("TILT   left ■■■■■■■■■ 9/9   ·   down ■■■■■■■■■ 9/9   ·   Q levels");
 });
 
 // ---- The camera and the cursor: what the Java edition's Xform and CursorRay tests guarded, in a frame that needs no flip.

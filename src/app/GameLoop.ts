@@ -7,6 +7,7 @@ import { CameraRig } from "./camera/CameraRig";
 import { CourtOverlay } from "./CourtOverlay";
 import { TableScene } from "./scene/TableScene";
 import { SpinLine } from "./SpinLine";
+import { TiltLine } from "./TiltLine";
 
 /**
  * The game's heartbeat, once per animation frame: real time, scaled by the game speed, becomes
@@ -163,6 +164,7 @@ export class GameLoop {
         View.Rackets.forEach((Each, Index) => this.World.PoseRacket(Index, Each.Centre, Each.Normal, Each.Roll));
         this.World.PlaceBall(View.Ball.Position);
         this.Hud.ShowSpin(SpinLine.Describe(View.Ball));
+        this.Hud.ShowTilt(TiltLine.Describe(this.Hand.UpTiltNow(), this.Hand.RightTilt()));
         this.Hud.ShowScore(this.Game.Score(), this.Game.LastPoint());
         const Prompt = !this.Game.Serving() ? ""
             : this.Game.AwaitingToss() ? "DOUBLE-CLICK TO SERVE"

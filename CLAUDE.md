@@ -72,13 +72,14 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
   - `Feeder` cycles its five `Drills`, each solved once by `LaunchSolver` (lazily, on first use).
   - `ShotAssist`: the **swing decides the direction**, always (owner, Dec 2026, after a serve swung
     left flew right): `AimOf` = the racket's travel heading, atan(sideways / max(forward, `LeastPush`)),
-    plus `KeyAim` (20°) per held A/D, within `MostAim`; never blended with the face or the contact. The
+    plus `KeyAim` (20°) × the tapped A/D tilt, within `MostAim`; never blended with the face or the contact. The
     camera counts only through how the mouse moves the racket, so from a corner view a swing up the
     screen goes corner to corner. Power: pace = `PaceAtRest` + `PacePerPush` × `PushAlong` (halfway
     between the swing's speed along its heading and its forward part, "lower it a bit, like in the
     middle") on the arc that lands a `RefPace` ball mid-court. Spin is worked out in the face's frame
     (`FaceHeading`, the camera's way plus the keys), against the ball squared to the face, brushed by
-    the swing's part across the face × `SwipeSpin` (2.5): a swing along the face flies straight, one
+    the swing's part across the face × `SwipeSpin` (2.5), × up to 1 + `GrazeBoost` (0.6) the more the swing
+    crosses the face rather than pushing into it (`Graze`: a thin brush spins more): a swing along the face flies straight, one
     across it curves; capped at `MaxSidespin` (80 rev/s). The curve is left to show. Rejected by the
     owner: the earlier version's target box, landing search and rescue.
   - `Opponent` (always written for the far end) reacts after `ReactionTime`, moves at `MoveSpeed`,
@@ -119,8 +120,10 @@ only for JavaFX's flipped, scaled space). Never hard-code a size in scene code; 
 
 1. `CursorRay.OnPlane` meets the cursor ray with the plane at `ReachEnvelope.HitY`.
 2. `ReachEnvelope.Clamp` limits it to where the racket may be.
-3. `CursorFollower` moves the racket toward it at `TrackSpeed`, eases the face toward the held tilt,
-   and rolls the grip with `PlayerGrip`.
+3. `CursorFollower` moves the racket toward it at `TrackSpeed`, eases the face toward its tilt,
+   and rolls the grip with `PlayerGrip`. The face keys are tapped (`FaceKeys`, owner, Dec 2026): each
+   tap is one of `TiltSteps` (9) steps (`NudgeTilt`), an opposite tap takes one back, a held key
+   keeps tapping (`RacketControl.HoldDelay`/`HoldEvery`; the browser's auto-repeat doesn't count), and `Q` or the player's hit (`Rally.Step`) sets the face level (`ResetTilt`).
 4. The lift: while `Referee.Awaiting("Near")`, `Rally` passes the ball's height to `LiftToward`
    (clamped to `HitY`..`HighestLift`). `?lift=off` disables it.
 5. The swing: `Swing.Read` turns the smoothed motion into the contact's swing: forward saturates
@@ -157,6 +160,6 @@ The camera is the player's stance: `GameLoop` calls `Hand.SetStance(Rig.Eye(), R
 
 ## Open work (from the Java edition's HANDOFF.md)
 
-1. Racket tilt: the owner wants about 45° again; two held keys give atan(√2) ≈ 55°. Ask whether to
+1. Racket tilt: the owner wants about 45° again; both axes fully tapped give atan(√2) ≈ 55°. Ask whether to
    cap the combined tilt or lower `CursorFollower.FaceTilt`.
 2. Doubles: order of play (2.8.3) in the `Referee`, and the match code to fill four seats.

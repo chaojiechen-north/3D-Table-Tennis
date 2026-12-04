@@ -99,8 +99,25 @@ export class Rally {
     static readonly HandBehindLine = 0.08;
     static readonly HandHeight = 0.25;
 
-    /** The nearest the server's racket comes to the net while the ball is in their hand, m: the hand then holds it HandAhead in front, just behind the line. */
-    static readonly ServeStance = TableSpec.HalfLength + Rally.HandBehindLine + Rally.HandAhead;
+    /**
+     * The nearest the server's racket comes to the net while the ball is in their hand, m along Z,
+     * for a player facing Looking: the hand then holds it HandAhead in front along that way, just
+     * behind the line. Straight down the table this is the line plus the whole HandAhead.
+     */
+    static ServeStance(Looking: Vec3): number {
+        return TableSpec.HalfLength + Rally.HandBehindLine + Rally.HandAhead * -Rally.ServeFacing(Looking).Z;
+    }
+
+    /**
+     * The way the server holds the ball out from their racket: the way they face, as the camera
+     * looks (owner, Dec 2026: "in the camera it should be directly behind the ball"), so from a
+     * corner view the ball is still straight ahead of the paddle on screen. A look turned back
+     * toward the player's own end holds it straight down the table instead.
+     */
+    private static ServeFacing(Looking: Vec3): Vec3 {
+        const Level = new Vec3(Looking.X, 0, Looking.Z).Normalized();
+        return Level.IsFinite() && Level.Z < -1e-6 ? Level : new Vec3(0, 0, -1);
+    }
 
     /**
      * TUNED: how far the toss rises, m: straight up, without spin, and well over the 16 cm of
@@ -302,7 +319,7 @@ export class Rally {
         this.Player.LiftToward(Lifting ? this.Ball.Position.Y : ReachEnvelope.HitY);
         // With the ball in their hand the player stands behind their end line, the ball HandAhead in
         // front of the racket wherever they move across; once it is tossed, they may swing through it.
-        this.Player.HoldBehind(this.Held && this.InHand === "Near" ? Rally.ServeStance : null);
+        this.Player.HoldBehind(this.Held && this.InHand === "Near" ? Rally.ServeStance(this.Player.Looking()) : null);
         this.AimPlayer(Seconds);
         this.Player.Advance(Seconds);
         const PlayerTo = this.Player.Pose();
@@ -352,6 +369,8 @@ export class Rally {
         }
         this.LastResult = Result;
         this.Ball = Result.Ball;
+        // The tapped tilt is spent on the shot it was set for: the face goes back to level.
+        if (Result.Racket === Rally.PlayerRacket) this.Player.ResetTilt();
         if (this.IsNetworked && !this.Closed && Result.Racket === Rally.PlayerRacket) this.OnLocalHit(this.Ball);
 
         this.Rule(Result, Seconds);
@@ -384,13 +403,14 @@ export class Rally {
         return Index < 0 ? -1 : Index + 1;
     }
 
-    /** Where End's server holds the ball: HandAhead of their racket toward the net, behind their end line, HandHeight up. */
+    /** Where End's server holds the ball: HandAhead of their racket the way they face (the computer, toward the net), behind their end line, HandHeight up. */
     private HandOf(End: Side): Vec3 {
         const Seat = this.Seats.find(Each => Each.Side === End);
         const Racket = End === "Near" || Seat === undefined ? this.Player.Pose().Centre : Seat.Agent.Pose().Centre;
         const Line = TableSpec.HalfLength + Rally.HandBehindLine;
-        const Z = End === "Near" ? Math.max(Racket.Z - Rally.HandAhead, Line) : Math.min(Racket.Z + Rally.HandAhead, -Line);
-        return new Vec3(Racket.X, Rally.HandHeight, Z);
+        if (End === "Far") return new Vec3(Racket.X, Rally.HandHeight, Math.min(Racket.Z + Rally.HandAhead, -Line));
+        const Ahead = Racket.PlusScaled(Rally.ServeFacing(this.Player.Looking()), Rally.HandAhead);
+        return new Vec3(Ahead.X, Rally.HandHeight, Math.max(Ahead.Z, Line));
     }
 
     /** By's toss: the ball leaves their hand straight up, without spin, fast enough to rise TossRise under gravity alone. */

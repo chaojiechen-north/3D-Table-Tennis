@@ -143,7 +143,7 @@ window.addEventListener("keydown", Event => {
         return;
     }
     if (Event.ctrlKey || Event.metaKey || Event.altKey) return;
-    if (Racket.KeyPressed(Event.code)) { Event.preventDefault(); return; }
+    if (Racket.KeyPressed(Event.code, Event.repeat)) { Event.preventDefault(); return; }
     switch (Event.code) {
         case "KeyR": case "Digit1": Rig.Reset(); break;
         case "Digit2": Rig.View("courtside"); break;
@@ -164,6 +164,7 @@ window.addEventListener("keydown", Event => {
         default: return;
     }
 });
+
 window.addEventListener("keyup", Event => Racket.KeyReleased(Event.code));
 window.addEventListener("blur", () => Racket.ReleaseAll());
 

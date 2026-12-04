@@ -251,7 +251,7 @@ test("TheBallStaysInFrontOfTheServersRacketWhereverTheyMove", () => {
         Game.Toss();
         for (let Steps = 0; Steps < 0.1 / Step; Steps++) Game.Step();
         const Freed = Hand.Pose().Centre.Z;
-        const Ok = Racket.Z >= Rally.ServeStance - 1e-9 && Math.abs(Racket.Z - Ball.Z - Rally.HandAhead) < 1e-6
+        const Ok = Racket.Z >= Rally.ServeStance(Hand.Looking()) - 1e-9 && Math.abs(Racket.Z - Ball.Z - Rally.HandAhead) < 1e-6
                 && Math.abs(Racket.X - Ball.X) < 1e-6 && Ball.Z > TableSpec.HalfLength && Ball.Y > 0 && Freed < Racket.Z - 0.1;
         AllRight &&= Ok;
         Measured += `cursor x ${Across}: racket at ${Racket}, ball at ${Ball}; 0.1 s after the toss the racket is at z ${F(Freed, 2)}; `;
@@ -323,7 +323,7 @@ test("TheComputersServesAreAllCorrectServices", () => {
  * held at Tilt. Returns where the struck serve went.
  */
 function PlayerServes(Push: number, FromHeight: number, Tilt: number, Across: number, Assist: boolean):
-    { Struck: BallState | null; Bounces: Vec3[]; Net: boolean; Call: Point | null } {
+    { Struck: BallState | null; Bounces: Vec3[]; Net: boolean; Call: Point | null; Hand: CursorFollower } {
     const Hand = new CursorFollower(new Vec3(Across, 0, 1.95));
     const Game = new Rally(Hand, new Bystander(), false, Dealt(0));
     Game.SetServing(true);
@@ -345,7 +345,7 @@ function PlayerServes(Push: number, FromHeight: number, Tilt: number, Across: nu
         Net ||= Last.Net;
         if (Last.Table) Bounces.push(Game.View().Ball.Position);
     }
-    return { Struck, Bounces, Net, Call: Game.LastPoint() };
+    return { Struck, Bounces, Net, Call: Game.LastPoint(), Hand };
 }
 
 /**
@@ -458,4 +458,57 @@ test("WithServingOffTheBallIsFed", () => {
     const Ball = Game.View().Ball;
     Check(!Game.Serving() && Game.Server() === null && !Game.AwaitingToss() && !Game.Toss() && Ball.Velocity.Z > 4,
           `serving ${Game.Serving()}, server ${Game.Server()}; the fed ball is moving ${Ball.Velocity}`);
+});
+
+/**
+ * The tapped tilt (owner, Dec 2026): nine taps of A or D tilt the face fully, an opposite tap takes
+ * one step back, and the tilt is spent on the shot: it still steers the serve it was set for, and
+ * the face is level again once the ball has left the racket.
+ */
+test("NineTapsTiltFullyAndTheHitSetsTheFaceLevel", () => {
+    const Hand = new CursorFollower(new Vec3(0, 0, 1.95));
+    for (let Tap = 0; Tap < 12; Tap++) Hand.NudgeTilt(0, 1);
+    const Full = Hand.RightTilt();
+    Hand.NudgeTilt(0, -1);
+    const Countered = Hand.RightTilt();
+    for (let Tap = 0; Tap < 4; Tap++) Hand.NudgeTilt(-1, 0);
+    const Down = Hand.UpTiltNow();
+    Hand.ResetTilt();
+    const Reset = Hand.RightTilt() === 0 && Hand.UpTiltNow() === 0;
+
+    const Straight = PlayerServes(1.5, 0.6, 0, 0, true);
+    const Tilted = PlayerServes(1.5, 0.6, 0.5, 0, true);
+    const Heading = (Ball: BallState | null) => Ball === null ? NaN : Math.atan2(Ball.Velocity.X, -Ball.Velocity.Z) * 180 / Math.PI;
+    const Steered = Heading(Tilted.Struck) - Heading(Straight.Struck);
+    const Level = Tilted.Struck !== null && Tilted.Hand.RightTilt() === 0 && Tilted.Hand.UpTiltNow() === 0;
+    Check(Full === 1 && Math.abs(Countered - 8 / 9) < 1e-12 && Math.abs(Down + 4 / 9) < 1e-12 && Reset && Steered > 5 && Level,
+          `12 taps of A: ${F(Full, 3)}; one D back: ${F(Countered, 3)}; 4 taps of W: ${F(Down, 3)}; reset level: ${Reset}; `
+          + `a half-tilted serve heads ${F(Steered, 1)} deg right of a straight one; face level after the hit: ${Level}`);
+});
+
+/**
+ * The owner's ask (December 2026): the ball is held straight ahead of the paddle as the camera
+ * looks, not only down the table. A player looking 35 degrees across the table from a corner holds
+ * it HandAhead out along that look, still behind the end line ([ITTF] 2.6.4), wherever they move.
+ */
+test("TheBallIsHeldAheadOfThePaddleTheWayTheCameraLooks", () => {
+    let Measured = "";
+    let AllRight = true;
+    const Looking = new Vec3(-Math.sin(35 * Math.PI / 180), -0.3, -Math.cos(35 * Math.PI / 180));
+    for (const Across of [-0.4, 0, 0.6]) {
+        const Hand = new CursorFollower(new Vec3(Across, 0, 0.5));
+        Hand.SetStance(new Vec3(2, 1.5, 3), Looking);
+        const Game = new Rally(Hand, new Bystander(), false, Dealt(0));
+        Game.SetServing(true);
+        Game.SetFixedServer("Near");
+        Game.FeedNow();
+        for (let Steps = 0; Steps < 1 / Step; Steps++) Game.Step();
+        const Racket = Hand.Pose().Centre, Ball = Game.View().Ball.Position;
+        const Out = new Vec3(Ball.X - Racket.X, 0, Ball.Z - Racket.Z);
+        const Along = Out.Dot(Hand.Looking()), Aside = Out.Minus(Hand.Looking().Scale(Along)).Length();
+        const Ok = Math.abs(Along - Rally.HandAhead) < 1e-6 && Aside < 1e-6 && Ball.Z > TableSpec.HalfLength;
+        AllRight &&= Ok;
+        Measured += `cursor x ${Across}: racket at ${Racket}, ball at ${Ball}, ${F(Along, 3)} m ahead along the look and ${F(Aside, 3)} m aside; `;
+    }
+    Check(AllRight, Measured);
 });

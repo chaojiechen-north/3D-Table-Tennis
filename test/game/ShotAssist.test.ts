@@ -222,3 +222,24 @@ test("AWideAimMisses", () => {
     }
     Check(AllOut, Measured);
 });
+
+/**
+ * The owner's ask (December 2026): "the more perpendicular the racket is to the ball ... the more
+ * spin". For every drill, met square, a 3 m/s swing turned further across the face (0, 20, 40
+ * degrees) spins the ball more each time; and a thin contact spins more than a thick one with the
+ * same sideways speed: a 1.5 m/s swipe across with no push beats the same 1.5 m/s swipe under a
+ * 3 m/s push, as a brushed stroke spends its grip on spin rather than pace.
+ */
+test("AThinnerBrushSpinsTheBallMore", () => {
+    let Measured = "";
+    let AllRight = true;
+    const Side = (Ball: BallState, Moving: Vec3) => Math.abs(SpinVector.SideRevs(Struck(Ball, Forward, Moving).Shot.Spin));
+    for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
+        const Ball = Met(Drill);
+        const Turned = [0, 20, 40].map(Deg => Side(Ball, new Vec3(Math.sin(Deg * Math.PI / 180) * 3, 0, -Math.cos(Deg * Math.PI / 180) * 3)));
+        const Thin = Side(Ball, new Vec3(1.5, 0, -0.01)), Thick = Side(Ball, new Vec3(1.5, 0, -3));
+        AllRight &&= Turned[0] < Turned[1] && Turned[1] < Turned[2] && Thin > Thick;
+        Measured += `${Feeder.Drills[Drill].Name}: sidespin at 0/20/40 deg ${Turned.map(Each => Each.toFixed(0)).join("/")} rev/s; thin ${Thin.toFixed(0)} vs thick ${Thick.toFixed(0)}; `;
+    }
+    Check(AllRight, Measured);
+});

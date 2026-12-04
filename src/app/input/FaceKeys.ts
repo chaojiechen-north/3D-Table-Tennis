@@ -1,36 +1,21 @@
 /**
- * The racket-face keys, held rather than pressed: W turns the face down, S up, A right and D left
- * (README, Controls). Opposite keys held together cancel. Input only; the follower owns the face.
- * Keys are KeyboardEvent.code values, so they sit in the same place on any keyboard layout.
+ * The racket-face keys, tapped rather than held: each tap of W turns the face one step down, S up,
+ * A right and D left (README, Controls), and Q sets it level again. A tap of the opposite key takes
+ * a step back. Input only; the follower counts the steps and owns the face. Keys are
+ * KeyboardEvent.code values, so they sit in the same place on any keyboard layout.
  */
+export type FaceTap = { Up: number; Right: number } | "Reset";
+
 export class FaceKeys {
-    private static readonly All = new Set(["KeyW", "KeyS", "KeyA", "KeyD"]);
+    private static readonly Taps: Record<string, FaceTap> = {
+        KeyW: { Up: -1, Right: 0 },
+        KeyS: { Up: 1, Right: 0 },
+        // Right is reversed from the usual at the owner's request: A turns the face right.
+        KeyA: { Up: 0, Right: 1 },
+        KeyD: { Up: 0, Right: -1 },
+        KeyQ: "Reset",
+    };
 
-    private readonly Held = new Set<string>();
-
-    /** True if the key is a face key, which is then held; any other key is not this class's. */
-    Press(Code: string): boolean {
-        if (!FaceKeys.All.has(Code)) return false;
-        this.Held.add(Code);
-        return true;
-    }
-
-    Release(Code: string): boolean {
-        if (!FaceKeys.All.has(Code)) return false;
-        this.Held.delete(Code);
-        return true;
-    }
-
-    /** A window that loses focus never hears the key come up, so everything is let go. */
-    ReleaseAll(): void { this.Held.clear(); }
-
-    /** +1 up (S), -1 down (W), 0 neither or both. */
-    Up(): number { return this.Axis("KeyS", "KeyW"); }
-
-    /** +1 right (A), -1 left (D), 0 neither or both: reversed from the usual at the owner's request. */
-    Right(): number { return this.Axis("KeyA", "KeyD"); }
-
-    private Axis(Positive: string, Negative: string): number {
-        return (this.Held.has(Positive) ? 1 : 0) - (this.Held.has(Negative) ? 1 : 0);
-    }
+    /** What a tap of the key does to the face, or null if it is not a face key. */
+    static Tap(Code: string): FaceTap | null { return FaceKeys.Taps[Code] ?? null; }
 }

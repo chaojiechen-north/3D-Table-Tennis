@@ -19,13 +19,14 @@ function Button(Title: string, Action: () => void): HTMLButtonElement {
 }
 
 /**
- * The HUD: the score, the umpire's last call, the ball's spin, the game speed, the controls
+ * The HUD: the score, the umpire's last call, the ball's spin, the face's tilt, the game speed, the controls
  * legend, and the camera and display settings. Only working controls are shown.
  */
 export class CourtOverlay {
     readonly Root = Make("div", "hud");
     private readonly Spin = Make("div", "hud-chip", "SPIN   none");
     private readonly Speed = Make("div", "hud-chip");
+    private readonly Tilt = Make("div", "hud-chip", "TILT   level");
     private readonly Call = Make("div", "hud-chip hud-call", "FIRST TO 11  ·  BEST OF 5");
     private readonly Board = Make("div", "score");
     private readonly Cells: Record<Side, { Name: HTMLElement; Games: HTMLElement; Points: HTMLElement; Serve: HTMLElement }>;
@@ -58,7 +59,7 @@ export class CourtOverlay {
         this.Cells = { Near: Row("#c83446"), Far: Row("#253648") };
         this.Board.setAttribute("role", "status");
         const TopLeft = Make("div", "hud-top-left");
-        TopLeft.append(this.Board, this.Call, this.Spin, this.Speed);
+        TopLeft.append(this.Board, this.Call, this.Spin, this.Tilt, this.Speed);
 
         const ViewRow = Make("div", "hud-row");
         ViewRow.append(Button("1  PLAYER", () => Rig.Reset()), Button("2  COURTSIDE", () => Rig.View("courtside")),
@@ -88,7 +89,7 @@ export class CourtOverlay {
         BottomRight.append(this.Views, this.Display, Toggles);
 
         const Legend = Make("div", "hud-chip hud-legend",
-            "MOUSE  move racket   ·   DOUBLE-CLICK  toss to serve   ·   W / S  face down / up   ·   A / D  face right / left"
+            "MOUSE  move racket   ·   DOUBLE-CLICK  toss to serve   ·   TAP W / S  face down / up   ·   TAP A / D  face right / left   ·   Q  level"
             + "   ·   SPACE  next point   ·   [ / ]  slower / faster   ·   P  pause   ·   F  follow camera   ·   M  match");
         this.Prompt.hidden = true;
         this.Root.append(TopLeft, Legend, this.Prompt, BottomRight);
@@ -99,6 +100,9 @@ export class CourtOverlay {
     ShowSpin(Line: string): void { if (this.Spin.textContent !== Line) this.Spin.textContent = Line; }
 
     /** The game speed, or that it is paused, set by the game loop when either changes. */
+    /** The racket face's tapped tilt (TiltLine); called every frame, so the label changes only when the words do. */
+    ShowTilt(Line: string): void { if (this.Tilt.textContent !== Line) this.Tilt.textContent = Line; }
+
     ShowSpeed(Line: string): void { this.Speed.textContent = Line; }
 
     /**

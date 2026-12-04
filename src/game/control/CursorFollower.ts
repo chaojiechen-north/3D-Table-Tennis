@@ -6,7 +6,7 @@ import { ReachEnvelope } from "./ReachEnvelope";
 import { Swing } from "./Swing";
 
 /**
- * The player's racket: carried toward the cursor's aim, its face tilted by the held face keys, its
+ * The player's racket: carried toward the cursor's aim, its face tilted by the tapped face keys, its
  * hold rolled to suit the reach, and lifted when the rally asks. It takes no ball: the cursor owns
  * where it goes across and along the table, and only the rally's lift (LiftToward) moves it up and
  * down. Advanced once per physics step, never per frame.
@@ -26,6 +26,9 @@ export class CursorFollower {
      * at the player's request so the tilt reads clearly from the camera.
      */
     static readonly FaceTilt = 1.0;
+
+    /** The taps of one face key from level to full tilt, at the owner's request ("9 times"). */
+    static readonly TiltSteps = 9;
 
     /** TUNED: reaches a new face angle in ~1/8 s; a snapped face would read as enormous spin. */
     private static readonly FaceTau = 0.04;
@@ -85,6 +88,9 @@ export class CursorFollower {
         this.Facing = Level;
     }
 
+    /** The way the player faces, level and unit: the camera's look across the table. */
+    Looking(): Vec3 { return this.Facing; }
+
     /** Where the cursor points; held to the reach envelope here, so no caller can forget to. */
     AimAt(Point: Vec3 | null): void {
         this.TargetAt = ReachEnvelope.Clamp(Point);
@@ -105,14 +111,33 @@ export class CursorFollower {
     HoldBehind(Z: number | null): void { this.LeastZ = Z !== null && Number.isFinite(Z) ? Z : null; }
 
     /**
-     * The face keys, each axis in [-1, 1]: Up +1 turns the face up (open), -1 down (closed); Right
+     * The face's tilt, each axis in [-1, 1]: Up +1 turns the face up (open), -1 down (closed); Right
      * +1 turns it toward the player's right, -1 left, both relative to the way the player faces.
-     * Held, not accumulated.
      */
     SetFaceTilt(Up: number, Right: number): void {
         this.UpTilt = Clamp(Up, -1, 1);
         this.RightTiltNow = Clamp(Right, -1, 1);
     }
+
+    /**
+     * One tap of the face keys: Up and Right (each -1, 0 or +1) move the tilt one step of
+     * TiltSteps that way, so a full tilt takes TiltSteps taps and an opposite tap takes one back
+     * (owner, Dec 2026: "spam WASD 9 times to get full tilt ... A counters D"). The tilt stays
+     * until ResetTilt.
+     */
+    NudgeTilt(Up: number, Right: number): void {
+        const Step = 1 / CursorFollower.TiltSteps;
+        this.SetFaceTilt(CursorFollower.Snap(this.UpTilt + Math.sign(Up) * Step), CursorFollower.Snap(this.RightTiltNow + Math.sign(Right) * Step));
+    }
+
+    /** The tilt back to level: after the player's hit, and on the reset key. */
+    ResetTilt(): void { this.SetFaceTilt(0, 0); }
+
+    /** The W/S tilt, -1 (down) to 1 (up). */
+    UpTiltNow(): number { return this.UpTilt; }
+
+    /** A tilt to the nearest whole step, so many taps never drift off the steps. */
+    private static Snap(Tilt: number): number { return Math.round(Tilt * CursorFollower.TiltSteps) / CursorFollower.TiltSteps; }
 
     /**
      * Carry the racket across toward the aim at TrackSpeed and up or down toward the lift at
@@ -151,7 +176,7 @@ export class CursorFollower {
     /** Where the cursor has the racket heading, on the hitting plane. */
     Target(): Vec3 { return this.TargetAt; }
 
-    /** The held A/D, -1 (left) to 1 (right): where the player is aiming, for ShotAssist. */
+    /** The tapped A/D tilt, -1 (left) to 1 (right): where the player is aiming, for ShotAssist. */
     RightTilt(): number { return this.RightTiltNow; }
 
     /** The racket's velocity as smoothed for its swing, m/s, unread. */

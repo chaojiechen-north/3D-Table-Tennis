@@ -13,8 +13,16 @@ import { FaceKeys } from "./FaceKeys";
  * player's ball to toss.
  */
 export class RacketControl {
-    private readonly Keys = new FaceKeys();
     private OnToss: () => void = () => {};
+
+    /** TUNED: ms a face key is held before it starts tapping by itself, long enough that a quick tap stays one step. */
+    static readonly HoldDelay = 160;
+
+    /** TUNED: ms between a held key's taps: the last 8 steps to full tilt take about 0.3 s. */
+    static readonly HoldEvery = 40;
+
+    /** Each held face key's running timer (the HoldDelay timeout, then the HoldEvery interval). */
+    private readonly Holding = new Map<string, number>();
 
     constructor(private readonly Hand: CursorFollower, private readonly Camera: THREE.PerspectiveCamera) {}
 
@@ -37,23 +45,40 @@ export class RacketControl {
         });
     }
 
-    /** True if the key was a face key, which the caller should then leave alone. */
-    KeyPressed(Code: string): boolean {
-        const Mine = this.Keys.Press(Code);
-        if (Mine) this.Tilt();
-        return Mine;
+    /**
+     * True if the key was a face key, which the caller should then leave alone. A press is one tap,
+     * and a key held past HoldDelay keeps tapping every HoldEvery, so a full tilt can be held as
+     * well as tapped ("add some hold, very quick"). The browser's own auto-repeat (Repeat) is not
+     * counted, so the speed is the same on every keyboard.
+     */
+    KeyPressed(Code: string, Repeat = false): boolean {
+        const Tap = FaceKeys.Tap(Code);
+        if (Tap === null) return false;
+        if (Repeat || this.Holding.has(Code)) return true;
+        if (Tap === "Reset") { this.Hand.ResetTilt(); return true; }
+        const Once = () => this.Hand.NudgeTilt(Tap.Up, Tap.Right);
+        Once();
+        const Timer = window.setTimeout(() => this.Holding.set(Code, window.setInterval(Once, RacketControl.HoldEvery)), RacketControl.HoldDelay);
+        this.Holding.set(Code, Timer);
+        return true;
     }
 
+    /** True if the key was a face key; a held one stops tapping. */
     KeyReleased(Code: string): boolean {
-        const Mine = this.Keys.Release(Code);
-        if (Mine) this.Tilt();
-        return Mine;
+        if (FaceKeys.Tap(Code) === null) return false;
+        this.StopHolding(Code);
+        return true;
     }
 
-    ReleaseAll(): void {
-        this.Keys.ReleaseAll();
-        this.Tilt();
-    }
+    /** A window that loses focus never hears its keys come up, so every held key stops tapping; the tilt stays. */
+    ReleaseAll(): void { [...this.Holding.keys()].forEach(Code => this.StopHolding(Code)); }
 
-    private Tilt(): void { this.Hand.SetFaceTilt(this.Keys.Up(), this.Keys.Right()); }
+    private StopHolding(Code: string): void {
+        const Timer = this.Holding.get(Code);
+        if (Timer === undefined) return;
+        // A timeout and an interval share one id space, so either clear stops whichever is running.
+        window.clearTimeout(Timer);
+        window.clearInterval(Timer);
+        this.Holding.delete(Code);
+    }
 }
