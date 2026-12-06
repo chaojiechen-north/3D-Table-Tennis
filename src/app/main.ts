@@ -1,3 +1,4 @@
+import { inject } from "@vercel/analytics";
 import * as THREE from "three";
 import { Vec3 } from "../engine/math/Vec3";
 import { CursorFollower } from "../game/control/CursorFollower";
@@ -14,6 +15,9 @@ import { RacketControl } from "./input/RacketControl";
 import { MatchPage } from "./MatchPage";
 import { TableScene } from "./scene/TableScene";
 import "./style.css";
+
+// Vercel Web Analytics: page views on the deployed site (a no-op in development).
+inject();
 
 /**
  * 3D Table Tennis. The composition root: it builds the scene, the camera and the player's controls,
