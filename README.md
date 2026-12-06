@@ -40,7 +40,7 @@ The camera is where you stand, behind your end of the table. Move the mouse to m
 
 - **Direction.** Swipe the paddle through the ball the way you want it to go: it heads that way. Each tap of `A` or `D` turns it a step further right or left (9 steps is the most). Aim too wide and it goes out.
 - **Power.** Push the paddle forward through the ball. A gentle push drops short or into the net, an ordinary one lands mid-court, a harder one lands deep and fast, and too hard a one flies past the end.
-- **Spin.** A sideways swipe also spins the ball, as much as a real serve (about 40 rev/s for a firm swipe, up to 80), and you can watch it curve off the line you swiped, back toward the middle of the table. The more your swipe crosses the paddle's face instead of pushing into it, the more spin it gives, as a thin brush does.
+- **Spin.** A sideways swipe also spins the ball, as much as a real serve (about 40 rev/s for a firm swipe, up to 80), and you can watch it curve off the line you swiped, back toward the middle of the table. The more your swipe crosses the paddle's face instead of pushing into it, the more spin it gives, as a thin brush does. When a sidespun ball bounces, it snaps further the way it was curving.
 - **Height.** Once the ball has bounced on your side, your paddle rises to its height by itself.
 - **Serving.** When it's your serve, double-click to toss the ball, then push through it as it falls.
 

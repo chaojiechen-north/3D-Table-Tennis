@@ -79,8 +79,11 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
     middle") on the arc that lands a `RefPace` ball mid-court. Spin is worked out in the face's frame
     (`FaceHeading`, the camera's way plus the keys), against the ball squared to the face, brushed by
     the swing's part across the face × `SwipeSpin` (2.5), × up to 1 + `GrazeBoost` (0.6) the more the swing
-    crosses the face rather than pushing into it (`Graze`: a thin brush spins more): a swing along the face flies straight, one
-    across it curves; capped at `MaxSidespin` (80 rev/s). The curve is left to show. Rejected by the
+    crosses the face rather than pushing into it (`Graze`: a thin brush spins more), × `Dwell` (1.3, a longer
+    contact), read on a tackier rubber (`Tacky`, friction 2.0) so a thin brush isn't cut off by sliding: a swing along the face flies straight, one
+    across it curves; capped at `MaxSidespin` (80 rev/s). The curve is left to show. A `Corkscrew` share (0.5) of the
+    sidespin is laid about the flight line (`SpinOf`): it bends nothing in the air but bites the table, so
+    the bounce snaps the ball further the way it curves. Rejected by the
     owner: the earlier version's target box, landing search and rescue.
   - `Opponent` (always written for the far end) reacts after `ReactionTime`, moves at `MoveSpeed`,
     steps in for short balls, and aims by scanning face angles through `Aiming` (contact + flight)
