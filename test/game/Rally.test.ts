@@ -432,3 +432,51 @@ test("AMirroredComputerPlaysTheNearEnd", () => {
     Check(NearStrokes >= 1 && FarStrokes >= 1,
           `near computer struck ${NearStrokes} times, far computer ${FarStrokes}; rally ended: ${Game.LastPoint()}`);
 });
+
+/**
+ * The chopping partner follows the ball across, as the pushing partner does, and waits at Waiting;
+ * once the ball is within ChopFrom of its racket it pulls its aim back at 2 m/s, up to ChopTo: the
+ * mouse drawn down the screen just as the ball is met. Pulled any sooner, the racket runs from a
+ * slow ball, which then drops below it; held still across, a curving ball is met near the rim.
+ */
+const ChopFrom = 0.12, ChopTo = 2.3;
+
+/**
+ * The owner's ask (December 2026): pulling back as the ball is met chops it, in a real rally, with
+ * the cursor, the racket's smoothing, its sweep and the shot assist all in play. Against the
+ * computer over every drill, the chopping partner strikes most feeds; every ball it sends toward
+ * the far end leaves with backspin (SpinVector.TopRevs < 0), and most come down on the computer's
+ * court ([ITTF] 2.7.1). The rest go wide: the partner's chase across the curving drills aims them
+ * there, as the same chase under a push does (AWideAimMisses).
+ */
+test("AChoppingPlayerReturnsWithBackspin", () => {
+    const Hand = new CursorFollower(ReachEnvelope.Neutral);
+    const Game = new Rally(Hand);
+    const Pull = 2.0, Feeds = 30;
+    let Points = 0, Struck = 0, Backspun = 0, Landed = 0, Spin = 0;
+    let JustHit = false;
+    let Seen: Point | null = null;
+    let AimZ = Waiting;
+    Game.FeedNow();
+    for (let Step = 0; Step < FixedClock.StepsPerSecond * 400 && Points < Feeds; Step++) {
+        const Ball = Game.View().Ball;
+        const At = Ball.Position;
+        const Coming = Ball.Velocity.Z > 0 && At.Z > -0.2;
+        const Pulling = Coming && (AimZ > Waiting || At.Z > Hand.Pose().Centre.Z - ChopFrom);
+        AimZ = Pulling ? Math.min(ChopTo, AimZ + Pull * FixedClock.Step) : Waiting;
+        Hand.AimAt(new Vec3(At.X, 0, AimZ));
+        Game.Step();
+        const Last = Game.LastStep();
+        const After = Game.View().Ball;
+        if (Last.Racket === Rally.PlayerRacket && After.Velocity.Z < 0) {
+            Struck++;
+            JustHit = true;
+            const Top = SpinVector.TopRevs(After.Velocity, After.Spin);
+            if (Top < 0) { Backspun++; Spin += -Top; }
+        }
+        if (JustHit && Last.Table && After.Position.Z < 0) { Landed++; JustHit = false; }
+        if (Game.LastPoint() !== Seen) { Seen = Game.LastPoint(); Points++; JustHit = false; }
+    }
+    Check(Struck >= Points / 2 && Backspun === Struck && Landed > Struck / 2,
+          `${Struck} struck over ${Points} points, ${Backspun} with backspin (mean ${F(Spin / Math.max(1, Backspun), 0)} rev/s), ${Landed} landed on the computer's court`);
+});

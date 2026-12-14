@@ -273,3 +273,33 @@ test("ASidespunBallSnapsTheWayItCurvesOffTheTable", () => {
     }
     Check(AllRight, Measured);
 });
+
+/**
+ * The owner's ask (December 2026): pulling the racket back as it meets the ball chops it. A real
+ * chop cuts down under the ball with an open face and sends it back slow and heavy with backspin,
+ * the more the faster the cut; the mouse moves the racket only across the table, so the pull back
+ * toward the player stands for that cut. For every drill, met square mid-blade, a pull of 1, 2 and
+ * 3 m/s leaves backspin (the ball's front turning up, SpinVector.TopRevs < 0), more for each
+ * harder pull, and the 2 m/s pull 30 rev/s or more, as the firm swipe's sidespin is held to above
+ * (about the 40 to 50 rev/s world-class serves average, Yoshida et al., 2009 World Championships).
+ * The raw contact alone (?assist=off) cuts it to backspin too. The 2 m/s chop comes down on the
+ * computer's court ([ITTF] 2.7.1), past the first quarter of it as a real chop carries deep rather
+ * than dropping over the net, and even the racket's full 6 m/s pull does not carry past the end line.
+ */
+test("APullBackChopsTheBall", () => {
+    let Measured = "";
+    let AllRight = true;
+    for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
+        const Ball = Met(Drill);
+        const Back = [1, 2, 3].map(Pull => -SpinVector.TopRevs(Struck(Ball, Forward, new Vec3(0, 0, Pull)).Shot.Velocity, Struck(Ball, Forward, new Vec3(0, 0, Pull)).Shot.Spin));
+        const RawStruck = Contact.Bounce(Ball, Forward, Swing.Read(new Vec3(0, 0, 2), Forward), Surface.Racket);
+        const Raw = -SpinVector.TopRevs(RawStruck.Velocity, RawStruck.Spin);
+        const Down = LaunchSolver.Landing(Struck(Ball, Forward, new Vec3(0, 0, 2)).Shot, FixedClock.Step);
+        const Full = LaunchSolver.Landing(Struck(Ball, Forward, new Vec3(0, 0, 6)).Shot, FixedClock.Step);
+        const OnTheirCourt = Down.Z < -TableSpec.HalfLength / 4 && Down.Z >= -TableSpec.HalfLength && Math.abs(Down.X) <= TableSpec.HalfWidth;
+        AllRight &&= Back[0] > 0 && Back[0] < Back[1] && Back[1] < Back[2] && Back[1] >= 30 && Raw > 0 && OnTheirCourt && Full.Z >= -TableSpec.HalfLength;
+        Measured += `${Feeder.Drills[Drill].Name}: backspin ${Back.map(Each => Each.toFixed(0)).join("/")} rev/s at 1/2/3 m/s pulls (raw contact ${Raw.toFixed(0)}), `
+                  + `the 2 m/s chop lands at x ${Signed(Down.X, 2)} z ${Signed(Down.Z, 2)}, the 6 m/s one at z ${Signed(Full.Z, 2)}; `;
+    }
+    Check(AllRight, Measured);
+});

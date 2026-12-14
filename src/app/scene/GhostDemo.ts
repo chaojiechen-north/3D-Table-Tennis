@@ -6,7 +6,7 @@ import { ReachEnvelope } from "../../game/control/ReachEnvelope";
 import { RacketView } from "./RacketView";
 
 /** What the ghost acts out: one lesson of the tutorial's. */
-export type DemoKind = "Moving" | "Serving" | "Returns" | "Aiming";
+export type DemoKind = "Moving" | "Serving" | "Returns" | "Aiming" | "Chopping";
 
 /** A target area on the far court, in table metres: X from X0 to X1, Z from Z0 to Z1 (all negative Z). */
 export interface Zone { readonly X0: number; readonly X1: number; readonly Z0: number; readonly Z1: number }
@@ -45,6 +45,14 @@ export class GhostDemo {
 
     /** The serve's double-click, s into its loop: two clicks, just before the toss leaves the hand. */
     private static readonly ServeClicks = [0.38, 0.52];
+
+    /**
+     * The paddle's red face, as the demo holds it: a little up toward the player (so the hitting
+     * face looks a little down the table) for every stroke but the chop, whose hitting face is open,
+     * looking up toward the far end, as a chop meets the ball.
+     */
+    private static readonly Held = new Vec3(0, 0.15, 1).Normalized();
+    private static readonly Open = new Vec3(0, -0.7, 1).Normalized();
 
     /** TUNED: a paddle's rest for the demo, a little behind the end line, as the player stands. */
     private static readonly Rest = new Vec3(0.2, 0.2, TableSpec.HalfLength + 0.5);
@@ -96,8 +104,9 @@ export class GhostDemo {
         if (this.Kind === null) return;
         const Frame = this.Kind === "Moving" ? GhostDemo.Moving(this.Clock)
             : this.Kind === "Serving" ? GhostDemo.Serving(this.Clock)
+            : this.Kind === "Chopping" ? GhostDemo.Chop(this.Clock)
             : GhostDemo.Return(this.Clock, this.Kind === "Aiming" ? this.Aim : null);
-        this.Racket.Pose(Frame.Racket, new Vec3(0, 0.15, 1).Normalized(), 0.6);
+        this.Racket.Pose(Frame.Racket, this.Kind === "Chopping" ? GhostDemo.Open : GhostDemo.Held, 0.6);
         // The mouse that would move the paddle so: the game carries the racket to the cursor's point
         // on the hitting plane (CursorRay), so the demo's cursor points there, whatever the lift does.
         this.Pointing = new Vec3(Frame.Racket.X, ReachEnvelope.HitY, Frame.Racket.Z);
@@ -168,6 +177,34 @@ export class GhostDemo {
             { A: From, B: Bounce, Seconds: Coming, Arc: 0.25 },
             { A: Bounce, B: Met, Seconds: Rising, Arc: 0.08 },
             { A: Met, B: Lands, Seconds: 0.55, Arc: 0.28 },
+        ], T);
+        return { Racket, Ball };
+    }
+
+    /**
+     * A chop: the ball comes from the far end, bounces on the player's side, and is let come to the
+     * paddle, held open and a little high; as it arrives the paddle cuts down and pulls back toward
+     * the player (the mouse pulled down the screen), and the ball floats back slow and deep.
+     */
+    private static Chop(Time: number): { Racket: Vec3; Ball: Vec3 | null } {
+        const Period = 3.4;
+        const T = Time % Period;
+        const From = new Vec3(0.2, 0.3, -TableSpec.HalfLength - 0.2);
+        const Bounce = new Vec3(0.22, BallSpec.Radius, 0.6);
+        const Met = new Vec3(0.22, 0.2, TableSpec.HalfLength + 0.05);
+        const Lands = new Vec3(0.05, BallSpec.Radius, -0.85);
+        const Coming = 0.55, Rising = 0.36, Arrive = Coming + Rising;
+        const Ready = Met.Plus(new Vec3(0, 0.07, 0.02));
+        const Through = Met.Plus(new Vec3(0, -0.09, 0.32));
+        const Settle = 0.12, Cut = 0.22;   // to the ball in this long, then down and back through it
+        let Racket = Ready;
+        if (T >= Arrive - Settle && T < Arrive) Racket = Vec3.Lerp(Ready, Met, (T - (Arrive - Settle)) / Settle);
+        else if (T >= Arrive && T < Arrive + Cut) Racket = Vec3.Lerp(Met, Through, (T - Arrive) / Cut);
+        else if (T >= Arrive + Cut) Racket = Vec3.Lerp(Through, Ready, Math.min(1, (T - Arrive - Cut) / 0.6));
+        const Ball = GhostDemo.Along([
+            { A: From, B: Bounce, Seconds: Coming, Arc: 0.25 },
+            { A: Bounce, B: Met, Seconds: Rising, Arc: 0.12 },
+            { A: Met, B: Lands, Seconds: 0.9, Arc: 0.3 },
         ], T);
         return { Racket, Ball };
     }
