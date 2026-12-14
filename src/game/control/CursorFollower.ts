@@ -1,3 +1,4 @@
+import { RacketSpec, TableSpec } from "../../engine/Specs";
 import { Clamp, ToDegrees, ToRadians } from "../../engine/math/Numeric";
 import { Vec3 } from "../../engine/math/Vec3";
 import { PlayerGrip } from "./PlayerGrip";
@@ -58,6 +59,29 @@ export class CursorFollower {
      */
     static readonly LiftSpeed = 4.0;
 
+    /**
+     * The chop's cut (the owner, December 2026: "backspin requires the player irl to go down ...
+     * when the player goes back on the ball after touching it, it makes it look like the racket is
+     * going down and below it"). From the camera, a pull back toward the player looks like the
+     * racket going down, which is what a real chop does: it cuts down under the ball. So while the
+     * rally says a ball is about to reach the racket (Cutting), a pull back no longer carries the
+     * racket back from the ball: the racket holds where it was, square to the ball, and the ball
+     * meets the pull as a cut down across the face (Swing.Cut). Once the ball has left it follows
+     * through, dropping CutDrop metres for each metre pulled, on below where the ball was, for
+     * CutFollow. Anywhere else a pull back is a step back, as ever.
+     */
+    static readonly CutDrop = 1.0;
+
+    /** TUNED: s the cut goes on dropping after the rally stops asking for it, the follow-through. */
+    static readonly CutFollow = 0.25;
+
+    /**
+     * TUNED: the lowest the cut takes the racket's centre, m, behind the table: chops are played
+     * low, often below the table's height. Over the table it goes no lower than a blade's radius
+     * above the surface, so it never passes into it.
+     */
+    static readonly CutLowest = -0.25;
+
     private TargetAt: Vec3;
     private Centre: Vec3;
     private Normal: Vec3 = CursorFollower.Square;
@@ -78,6 +102,24 @@ export class CursorFollower {
      */
     static readonly ChopMemory = 2 * Swing.Smoothing;
 
+    /** The lift's height for the racket, m (the cut drops the racket below it), and how far the cut has dropped it, m. */
+    private Lifted: number;
+    private Dropped = 0;
+
+    /** The cut's drop rate, smoothed as the motion is, m/s down. */
+    private CutRate = 0;
+
+    /** How far the cursor is pulled back from where the cut began, m, and how fast, smoothed, m/s. */
+    private PulledBack = 0;
+    private PullRate = 0;
+
+    /** Whether the rally asks for the cut now, and the follow-through left once it stops, s. */
+    private CutOpen = false;
+    private Following = 0;
+
+    /** Where the racket was across the table when the cut began; null when it is not cutting. */
+    private CutFrom: Vec3 | null = null;
+
     /** The strongest pull back of the last ChopMemory, m/s (toward the player, along the way they face), and how long ago it was. */
     private Pulled = 0;
     private PulledAge = 0;
@@ -95,6 +137,7 @@ export class CursorFollower {
 
     constructor(RestingAt: Vec3) {
         this.TargetAt = this.Centre = ReachEnvelope.Clamp(RestingAt);
+        this.Lifted = this.Centre.Y;
         this.Roll = PlayerGrip.Lean(this.Centre, this.Body, this.Facing);
     }
 
@@ -126,6 +169,19 @@ export class CursorFollower {
     LiftToward(Height: number): void {
         this.LiftTo = Number.isFinite(Height) ? Clamp(Height, ReachEnvelope.HitY, ReachEnvelope.HighestLift) : ReachEnvelope.HitY;
     }
+
+    /**
+     * Whether a ball is about to reach the racket, so that a pull back cuts down rather than steps
+     * back (CutDrop). Asked each step by the rally; once it stops, the cut follows through for
+     * CutFollow before the racket goes back to the cursor.
+     */
+    Cutting(On: boolean): void {
+        if (this.CutOpen && !On) this.Following = CursorFollower.CutFollow;
+        this.CutOpen = On;
+    }
+
+    /** True while the racket is cutting down (a pull back taken as a chop's cut). */
+    IsCutting(): boolean { return this.CutFrom !== null; }
 
     /**
      * Holds the racket no nearer the net than Z (null lets it go again), whatever the cursor
@@ -188,13 +244,40 @@ export class CursorFollower {
      * where the racket now is, at no more than RollSpeed.
      */
     Advance(Seconds: number): void {
-        const Toward = this.LeastZ === null || this.TargetAt.Z >= this.LeastZ ? this.TargetAt : new Vec3(this.TargetAt.X, this.TargetAt.Y, this.LeastZ);
-        const Across = new Vec3(this.Centre.X, this.TargetAt.Y, this.Centre.Z).MovedToward(Toward, CursorFollower.TrackSpeed * Seconds);
-        const Height = this.Centre.Y + Clamp(this.LiftTo - this.Centre.Y, -CursorFollower.LiftSpeed * Seconds, CursorFollower.LiftSpeed * Seconds);
+        let Toward = this.LeastZ === null || this.TargetAt.Z >= this.LeastZ ? this.TargetAt : new Vec3(this.TargetAt.X, this.TargetAt.Y, this.LeastZ);
+
+        // The cut: while a ball is about to arrive (and through the follow-through), a pull back
+        // from where the cut began holds the racket at that depth and drops it instead.
+        if (!this.CutOpen) this.Following = Math.max(0, this.Following - Seconds);
+        const Window = this.CutOpen || this.Following > 0;
+        if (!Window) this.CutFrom = null;
+        else if (this.CutFrom === null && Toward.Minus(this.Centre).Dot(this.Facing) < 0) this.CutFrom = this.Centre;
+        let DropTo = 0;
+        const PulledWas = this.PulledBack;
+        this.PulledBack = 0;
+        if (this.CutFrom !== null) {
+            this.PulledBack = Math.max(0, -Toward.Minus(this.CutFrom).Dot(this.Facing));
+            Toward = Toward.PlusScaled(this.Facing, this.PulledBack);
+            // Held at the ball while it comes; down and below once it has gone (the follow-through).
+            if (!this.CutOpen) DropTo = this.PulledBack * CursorFollower.CutDrop;
+        }
+
+        const Across = new Vec3(this.Centre.X, this.TargetAt.Y, this.Centre.Z).MovedToward(new Vec3(Toward.X, this.TargetAt.Y, Toward.Z), CursorFollower.TrackSpeed * Seconds);
+        this.Lifted += Clamp(this.LiftTo - this.Lifted, -CursorFollower.LiftSpeed * Seconds, CursorFollower.LiftSpeed * Seconds);
+        const OverTable = Across.Z < TableSpec.HalfLength + RacketSpec.BladeRadius;
+        const Lowest = OverTable ? RacketSpec.BladeRadius : CursorFollower.CutLowest;
+        const DroppedWas = this.Dropped;
+        this.Dropped += Clamp(Math.min(DropTo, this.Lifted - Lowest) - this.Dropped, -CursorFollower.TrackSpeed * Seconds, CursorFollower.TrackSpeed * Seconds);
+        this.Dropped = Math.max(0, this.Dropped);
         const Was = this.Centre;
-        this.Centre = new Vec3(Across.X, Height, Across.Z);
-        if (Seconds > 0) this.MovingNow = Vec3.Lerp(this.MovingNow, this.Centre.Minus(Was).Scale(1 / Seconds), 1 - Math.exp(-Seconds / Swing.Smoothing));
-        const Pull = Math.max(0, -this.MovingNow.Dot(this.Facing));
+        this.Centre = new Vec3(Across.X, this.Lifted - this.Dropped, Across.Z);
+        if (Seconds > 0) {
+            const Smooth = 1 - Math.exp(-Seconds / Swing.Smoothing);
+            this.MovingNow = Vec3.Lerp(this.MovingNow, this.Centre.Minus(Was).Scale(1 / Seconds), Smooth);
+            this.CutRate += ((this.Dropped - DroppedWas) / Seconds - this.CutRate) * Smooth;
+            this.PullRate += ((this.CutFrom === null ? 0 : (this.PulledBack - PulledWas) / Seconds) - this.PullRate) * Smooth;
+        }
+        const Pull = Math.max(0, -this.Gesture().Dot(this.Facing));
         if (Pull >= this.Pulled || this.PulledAge >= CursorFollower.ChopMemory) { this.Pulled = Pull; this.PulledAge = 0; }
         else this.PulledAge += Seconds;
         const Right = this.Facing.Cross(Vec3.Up).Normalized();
@@ -234,9 +317,19 @@ export class CursorFollower {
      * still cuts the ball (ShotAssist and Swing read the pull as the chop's cut).
      */
     Stroke(): Vec3 {
-        const Forward = this.MovingNow.Dot(this.Facing);
-        if (Forward > 0 || this.Pulled <= -Forward) return this.MovingNow;
-        return this.MovingNow.PlusScaled(this.Facing, -this.Pulled - Forward);
+        const Gesture = this.Gesture();
+        const Forward = Gesture.Dot(this.Facing);
+        if (Forward > 0 || this.Pulled <= -Forward) return Gesture;
+        return Gesture.PlusScaled(this.Facing, -this.Pulled - Forward);
+    }
+
+    /**
+     * The racket's motion as the player made it: its smoothed velocity, with the pull the cut
+     * holds back (or turns into its drop) read as the pull back it is. Swing and ShotAssist read a
+     * pull back as a chop's cut (Swing.Cut), so the drop is not counted again.
+     */
+    private Gesture(): Vec3 {
+        return this.MovingNow.PlusScaled(Vec3.Up, this.CutRate).PlusScaled(this.Facing, -this.PullRate);
     }
 
     /** The velocity a ball meets on this racket: its stroke, read by Swing. */
