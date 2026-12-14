@@ -172,6 +172,21 @@ test("ChoppingCountsOnlyALandedChop", () => {
     expect(Tutorial.Lessons.map(Each => Each.Kind)).toContain("Chopping");
 });
 
+/**
+ * The owner's ask (December 2026): BACK and NEXT step through the training a lesson at a time,
+ * instead of only skipping all of it. BACK stops at the first lesson; NEXT from the last one
+ * reaches the end (the congratulations card, at Lessons.length).
+ */
+test("BackAndNextStepThroughTheLessons", () => {
+    const Last = Tutorial.Lessons.length - 1;
+    expect(Tutorial.Neighbour(0, -1)).toBe(0);
+    expect(Tutorial.Neighbour(0, 1)).toBe(1);
+    expect(Tutorial.Neighbour(2, -1)).toBe(1);
+    expect(Tutorial.Neighbour(Last, 1)).toBe(Tutorial.Lessons.length);
+    expect(Tutorial.Neighbour(Tutorial.Lessons.length, -1)).toBe(Last);
+    expect(Tutorial.Neighbour(Tutorial.Lessons.length, 1)).toBe(Tutorial.Lessons.length);
+});
+
 test("EachMissedReturnIsExplainedWithWhatToTry", () => {
     const Cases: [Point, string][] = [
         [new Point("Far", "2.10.1.2: {Near} did not return the ball before it touched the floor"), "Missed it"],
