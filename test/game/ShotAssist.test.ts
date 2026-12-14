@@ -340,3 +340,30 @@ test("AChopFloatsHighOverTheNet", () => {
     }
     Check(AllRight, Measured);
 });
+
+/**
+ * The owner (December 2026): "keep the realistic part of the amount of spins". No swing the mouse
+ * can make, up to the racket's full TrackSpeed (6 m/s) forward, back and across, met mid-blade or
+ * 7 cm off the middle, on every drill or on a toss falling to be served, spins the ball beyond what
+ * players are measured to reach: elite topspin forehands spin 117 +/- 29 rev/s (Kidokoro et al.,
+ * 2022, three high-speed cameras), so none past 146 rev/s, a standard deviation above their mean.
+ */
+test("NoSwingSpinsTheBallBeyondWhatPlayersReach", () => {
+    const Most = 117 + 29;
+    let Worst = 0, Where = "";
+    const Toss = new BallState(new Vec3(0.2, 0.3, 1.5), new Vec3(0, -2.5, 0), Vec3.Zero);
+    const Balls: [string, BallState, boolean][] = Feeder.Drills.map((Each, Drill) => [Each.Name, Met(Drill), false] as [string, BallState, boolean]);
+    Balls.push(["a toss", Toss, true]);
+    for (const [Name, Ball, Serve] of Balls)
+        for (let X = -6; X <= 6; X += 2) for (let Z = -6; Z <= 6; Z += 2) for (const OffCentre of [0, 0.07]) {
+            const Moving = new Vec3(X, 0, Z);
+            const Across = Forward.Cross(Vec3.Up).Normalized();
+            const Racket = new RacketPose(Ball.Position.PlusScaled(Forward, -RacketSpec.BladeThickness).PlusScaled(Across, OffCentre), Forward, 0);
+            const Contacted = Contact.Bounce(Ball, Forward, Swing.Read(Moving, Forward), Surface.Racket);
+            const Shots = new ShotAssist();
+            const Out = Serve ? Shots.Serve(Ball, Contacted, Racket, Moving, 0) : Shots.Shoot(Ball, Contacted, Racket, Moving, 0);
+            const Revs = Out.Spin.Length() / (2 * Math.PI);
+            if (Revs > Worst) { Worst = Revs; Where = `${Name}, swung at ${Moving}, ${(OffCentre * 100).toFixed(0)} cm off the middle`; }
+        }
+    Check(Worst <= Most, `the most spin any swing gives is ${Worst.toFixed(0)} rev/s (${Where}), against ${Most} measured`);
+});
