@@ -85,7 +85,8 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
     the swing's part across the face × `SwipeSpin` (2.5), × up to 1 + `GrazeBoost` (0.6) the more the swing
     crosses the face rather than pushing into it (`Graze`: a thin brush spins more), × `Dwell` (1.3, a longer
     contact), read on a tackier rubber (`Tacky`, friction 2.0) so a thin brush isn't cut off by sliding: a swing along the face flies straight, one
-    across it curves; capped at `MaxSidespin` (80 rev/s). The curve is left to show. A `Corkscrew` share (0.5) of the
+    across it curves; in full up to `SpinKnee` (40 rev/s), past it each rev/s takes more swing (`Harder`, `Hardening` 2.5),
+    levelling off toward `MaxSidespin` (80 rev/s), so only a fast swipe (4 m/s+) nears it. The curve is left to show. A `Corkscrew` share (0.5) of the
     sidespin is laid about the flight line (`SpinOf`): it bends nothing in the air but bites the table, so
     the bounce snaps the ball further the way it curves. **Chops** (owner, Dec 2026: pull back as the ball
     is met): `Swing.Cut` reads the pull back from the face as a downward cut, brushed × `SwipeSpin` × `Dwell`

@@ -153,6 +153,17 @@ export class ShotAssist {
      */
     static readonly MaxSidespin = 80;
 
+    /**
+     * TUNED (the owner, December 2026: "too easy to spin ... make it harder to make it max spins"):
+     * the spin a swipe gives in full, rev/s, about what world-class serves average (40 to 50 rev/s,
+     * Yoshida et al.). Past it each further rev/s takes more swing (Hardening), levelling off
+     * toward MaxSidespin, so only a near-full-speed swipe comes close to the most.
+     */
+    static readonly SpinKnee = 40;
+
+    /** TUNED: how much more swing each rev/s past SpinKnee takes, at first, rising from there as the spin nears MaxSidespin. */
+    static readonly Hardening = 2.5;
+
     /** Straight down the table toward the computer, and the player's right. */
     private static readonly Ahead = new Vec3(0, 0, -1);
 
@@ -207,7 +218,7 @@ export class ShotAssist {
         const Cut = Swing.Cut(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket)));
         const Pace = ShotAssist.PaceAtRest + ShotAssist.PacePerPush * (ShotAssist.PushAlong(Moving, Way) + ShotAssist.ChopCarry * Cut);
         const Spun = Contact.Bounce(ShotAssist.Square(Incoming, ShotAssist.FaceHeading(Racket)), Racket.Normal, ShotAssist.Brush(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))), ShotAssist.Tacky).Spin;
-        const Top = SpinVector.TopRevs(Velocity, Spun), Side = Clamp(SpinVector.SideRevs(Spun), -ShotAssist.MaxSidespin, ShotAssist.MaxSidespin);
+        const Top = SpinVector.TopRevs(Velocity, Spun), Side = ShotAssist.Harder(SpinVector.SideRevs(Spun));
         const At = Struck.Position;
         const Depth = -ShotAssist.RefDepthFrac * TableSpec.HalfLength;
         const Target = new Vec3(At.X + Math.tan(ToRadians(Wanted)) * (At.Z - Depth), 0, Depth);
@@ -243,14 +254,25 @@ export class ShotAssist {
         const Pace = ShotAssist.ServePaceAtRest + ShotAssist.ServePacePerPush * ShotAssist.PushAlong(Moving, Way);
         const Spun = Contact.Bounce(ShotAssist.Square(Incoming, ShotAssist.FaceHeading(Racket)), Racket.Normal, ShotAssist.Brush(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))), ShotAssist.Tacky).Spin;
         // A falling ball caught on the blade's rim is brushed to a spin no swing gives; a serve's spin is held to the swipe's most.
-        const Top = Clamp(SpinVector.TopRevs(Velocity, Spun), -ShotAssist.MaxSidespin, ShotAssist.MaxSidespin);
-        const Side = Clamp(SpinVector.SideRevs(Spun), -ShotAssist.MaxSidespin, ShotAssist.MaxSidespin);
+        const Top = ShotAssist.Harder(SpinVector.TopRevs(Velocity, Spun));
+        const Side = ShotAssist.Harder(SpinVector.SideRevs(Spun));
         const Planned = ShotAssist.Ahead.Scale(Pace).PlusScaled(Vec3.Up, Velocity.Y);
         const Powered = new BallState(Struck.Position, Vec3.Lerp(new Vec3(0, Velocity.Y, -Math.hypot(Velocity.X, Velocity.Z)), Planned, Steer),
                                       Vec3.Lerp(ShotAssist.Turned(Struck, -Physical).Spin, ShotAssist.SpinOf(Planned, Top, Side), Steer));
         const Result = ShotAssist.Turned(Powered, Wanted);
         this.LastShot = { AimedDegrees: Wanted, PhysicalDegrees: Physical, Pace: Result.Velocity.Length(), Clean, Cut: Swing.Cut(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))) };
         return Result;
+    }
+
+    /**
+     * A swipe's spin, Revs rev/s, as the player gets it: in full up to SpinKnee, then each rev/s
+     * past it at a 1/Hardening share at first, levelling off toward MaxSidespin (never reached).
+     */
+    static Harder(Revs: number): number {
+        const Size = Math.abs(Revs);
+        if (Size <= ShotAssist.SpinKnee) return Revs;
+        const Room = ShotAssist.MaxSidespin - ShotAssist.SpinKnee;
+        return Math.sign(Revs) * (ShotAssist.SpinKnee + Room * Math.tanh((Size - ShotAssist.SpinKnee) / (ShotAssist.Hardening * Room)));
     }
 
     /**

@@ -367,3 +367,29 @@ test("NoSwingSpinsTheBallBeyondWhatPlayersReach", () => {
         }
     Check(Worst <= Most, `the most spin any swing gives is ${Worst.toFixed(0)} rev/s (${Where}), against ${Most} measured`);
 });
+
+/**
+ * The owner (December 2026): "too easy to spin ... make it harder to make it max spins". Up to
+ * SpinKnee (about the 40 to 50 rev/s world-class serves average, Yoshida et al.) a swipe's spin is
+ * its own; past it each rev/s takes more swing, and MaxSidespin is never quite reached. For every
+ * drill, met square under a 2 m/s push, sidespin never falls as the swipe gets faster (0.5 to 6 m/s;
+ * at the top the rubber's grip, not the swipe, limits it), a 1 m/s swipe keeps its spin in full, a
+ * firm 2 or 3 m/s swipe (which reached 76 and the old 80 cap before) stays under 0.85 of
+ * MaxSidespin, and only a fast one, 4 m/s or more (two-thirds of TrackSpeed), comes within a tenth of it.
+ */
+test("TheMostSpinTakesANearFullSwing", () => {
+    let Measured = "";
+    let AllRight = [0, 20, ShotAssist.SpinKnee].every(Revs => ShotAssist.Harder(Revs) === Revs && ShotAssist.Harder(-Revs) === -Revs)
+                && ShotAssist.Harder(1000) < ShotAssist.MaxSidespin;
+    const Swipes = [0.5, 1, 2, 3, 4, 5, 6];
+    for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
+        const Ball = Met(Drill);
+        const Side = Swipes.map(Across => Math.abs(SpinVector.SideRevs(Struck(Ball, Forward, new Vec3(Across, 0, -2)).Shot.Spin)));
+        const Rising = Side.every((Each, At) => At === 0 || Each >= Side[At - 1] - 0.5);
+        const NearMost = Swipes.filter((_, At) => Side[At] >= 0.9 * ShotAssist.MaxSidespin);
+        AllRight &&= Rising && Side[1] <= ShotAssist.SpinKnee && Side[2] < 0.85 * ShotAssist.MaxSidespin && Side[3] < 0.85 * ShotAssist.MaxSidespin
+                  && NearMost.every(Swipe => Swipe >= 4);
+        Measured += `${Feeder.Drills[Drill].Name}: ${Side.map(Each => Each.toFixed(0)).join("/")} rev/s at ${Swipes.join("/")} m/s; `;
+    }
+    Check(AllRight, Measured);
+});
