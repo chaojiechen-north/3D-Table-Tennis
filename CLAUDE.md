@@ -68,8 +68,11 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
   - Serving (on by default from `main.ts`, `?serve=off` for the drills): the ball rests in the server's
     hand (`Rally.HandOf`); `Rally.Toss()` (a double-click) throws it up `TossRise`; the lift meets the
     falling toss; the player's struck serve goes through `ShotAssist.Serve` then `ServeAssist.Correct`.
-    The computer tosses after `ServeDelay` and plays one of `Serves.Presets`, each solved once
-    (`Serves.Solve`) to bounce on its own court and then on its spot of the player's.
+    The computer tosses only once its racket has settled at its `ServeStance` (`ReadyToServe`, owner: never on
+    its way back), then after `ServeDelay`; it plays one of `Serves.Presets` drawn at random, never the same twice
+    running, each solved once from its stance's hand (`Serves.Solve`) to bounce on its own court and then on its
+    spot of the player's. Its `ServeStroke` winds back as the toss rises and meets the ball as it falls to
+    `HandHeight`, where the serve leaves from the toss itself (`TossedFrom`), at the racket.
   - `Feeder` cycles its five `Drills`, each solved once by `LaunchSolver` (lazily, on first use).
   - `ShotAssist`: the **swing decides the direction**, always (owner, Dec 2026, after a serve swung
     left flew right): `AimOf` = the racket's travel heading, atan(sideways / max(forward, `LeastPush`)),
