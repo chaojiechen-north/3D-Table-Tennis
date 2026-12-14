@@ -24,6 +24,11 @@ import "./style.css";
  * parameters here, e.g. ?speed=0.8&view=courtside&aim=0.2,1.5&ball=0,0.3,1.0.
  */
 const Options = new URLSearchParams(location.search);
+/**
+ * "?dev" is the developer's build of the page: the game-speed keys and "?speed=". Players don't get
+ * speed control while the game is in development (owner, Dec 2026); pausing stays for everyone.
+ */
+const Dev = Options.has("dev");
 const Numbers = (Name: string): number[] | null => {
     const Raw = Options.get(Name);
     if (Raw === null) return null;
@@ -100,7 +105,7 @@ const Hud = new CourtOverlay(Rig, {
         ShowBrightness();
         try { localStorage.setItem("courtBrightness", String(Brightness)); } catch { /* not kept */ }
     },
-}, Tilt, Keys);
+}, Tilt, Keys, Dev);
 if (Options.has("settings")) Hud.ShowDisplaySettings();
 document.getElementById("ui")!.append(Hud.Root);
 
@@ -114,11 +119,11 @@ window.addEventListener("resize", Resize);
 Resize();
 
 const Loop = new GameLoop(Game, Hand, World, Rig, Hud, () => Renderer.render(Scene, Rig.Camera));
-// "speed=0.8" sets the game speed, game seconds per real second; [ and ] step it while playing.
+// "dev&speed=0.8" sets the game speed, game seconds per real second; with "dev", [ and ] step it while playing.
 // A double-click tosses the ball when it is the player's serve.
 Racket.SetOnToss(() => Loop.Current().Toss());
 const Speed = Options.get("speed");
-if (Speed !== null) Loop.SetSpeed(Number(Speed));
+if (Speed !== null && Dev) Loop.SetSpeed(Number(Speed));
 
 /** Back to the computer, from love-all. */
 function BackToPractice(): void {
@@ -128,6 +133,7 @@ function BackToPractice(): void {
 
 /** Turns the rally into a match over Link: the far racket becomes the other machine's player, relayed by a NetSession the loop pumps. */
 function StartMatch(Link: WebSocketTransport, AsHost: boolean, Badge: string): void {
+    Guide.Close();   // the tutorial is for practice against the computer
     const Remote = new RemoteRacket(new Vec3(0, 0.2, Opponent.StandZ));
     const Match = Configured(new Rally(Hand, Remote, true));
     Loop.SetGame(Match);
@@ -145,14 +151,23 @@ Hud.SetOnMatch(() => { Racket.ReleaseAll(); Page.Open(); });
 
 // The tutorial: once on a new browser (not for scripted checks that pin the racket or the ball),
 // and again from its button. "?tutorial" shows it every time, "?tutorial=off" never.
-const Guide = new Tutorial(Keys);
+const Guide = new Tutorial(Keys, {
+    // The serving steps give the player every serve, starting a new point now if it is not already theirs.
+    ServeFrom: End => {
+        if (Loop.Online()) return;
+        const Now = Loop.Current();
+        Now.SetFixedServer(End);
+        if (End !== null && Now.Server() !== End) Now.FeedNow();
+    },
+    FreshMatch: () => { if (!Loop.Online()) BackToPractice(); },
+});
 document.getElementById("ui")!.append(Guide.Root);
-Hud.SetOnTutorial(() => Guide.Open());
+Hud.SetOnTutorial(() => { if (!Loop.Online()) Guide.Open(); });
 Loop.SetOnFrame(() => {
     if (!Guide.IsOpen()) return;
-    const At = Hand.Pose().Centre;
-    Guide.Watch({ RacketX: At.X, RacketZ: At.Z, TiltDegrees: Hand.TiltDegrees().Total,
-                  PlayerHits: Loop.PlayerHits(), AwaitingToss: Loop.Current().AwaitingToss() });
+    const At = Hand.Pose().Centre, Now = Loop.Current();
+    Guide.Watch({ RacketX: At.X, RacketZ: At.Z, TiltDegrees: Hand.TiltDegrees().Total, PlayerHits: Loop.PlayerHits(),
+                  Server: Now.Server(), AwaitingToss: Now.AwaitingToss(), ServiceInFlight: Now.ServiceInFlight(), LastPoint: Now.LastPoint() });
 });
 const TutorialOption = Options.get("tutorial");
 if (TutorialOption === "" || (TutorialOption !== "off" && Aim === null && HeldBall === null && Guide.FirstTime())) Guide.Open();
@@ -173,8 +188,8 @@ window.addEventListener("keydown", Event => {
         // In a match the host puts every ball in play, so the next point on demand is practice only.
         case "NextPoint": if (!Loop.Online()) Loop.Current().FeedNow(); Event.preventDefault(); return;
         case "Match": Event.preventDefault(); Racket.ReleaseAll(); Page.Open(); return;
-        case "Slower": Loop.StepSpeed(-1); return;
-        case "Faster": Loop.StepSpeed(+1); return;
+        case "Slower": if (Dev) Loop.StepSpeed(-1); return;
+        case "Faster": if (Dev) Loop.StepSpeed(+1); return;
         case "Pause": Loop.TogglePause(); return;
         case "Follow": Rig.ToggleFollow(); return;
         default: break;

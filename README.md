@@ -48,7 +48,7 @@ A ball met near the edge of the paddle follows your aim less than one met in the
 
 **Tilting the paddle.** The tilt is smooth: each tap of a face key turns the face 2°, and holding the key keeps turning it after a short wait (2° every 30 ms, so full tilt takes under a second). The opposite key turns it back (`A` counters `D`). The face tilts at most 45° in all, even with two keys held, and the display shows how far it is tilted out of 45°. **Control settings** (bottom right) sets the degrees per step (1 to 3), how often a held key repeats, and how long you hold before it starts. The tilt stays until you hit the ball, which sets the face level again, or until you press `Q`.
 
-> **Note:** While hitting is being developed, the game starts at 65% speed. Press `[` and `]` to make it slower or faster.
+> **Note:** While hitting is being developed, the game runs at 65% speed.
 
 ### Controls
 
@@ -61,7 +61,6 @@ Swing through the ball | Hit the ball
 `Q` | Set the paddle face level again
 Double-click | Toss the ball to serve
 `Space` | Next point now (practice)
-`[` / `]` | Slower / faster game
 `P` | Pause
 `M` | Open the Match page
 `Esc` | Close the Match page
@@ -74,7 +73,7 @@ Scroll wheel | Zoom
 
 These are the default keys. **CONTROL SETTINGS**, in the bottom right corner, lets you change any of them (click a key, then press the new one; the camera views stay on `1` to `8`), along with how the face keys tilt the paddle. Your keys and settings are kept in your browser.
 
-**Tutorial.** The first time you open the game, a short tutorial walks you through moving, tilting, levelling, hitting and serving; each step moves on as soon as you've done it. The **TUTORIAL** button in the bottom right corner plays it again.
+**Tutorial.** The first time you open the game, a short tutorial shows you how to play, above all how to serve: moving and tilting the paddle, then tossing, striking the ball as it falls, landing it on the other side, aiming and spinning it, and returning the computer's serve. Each step moves on as soon as you've done it, and a faulted serve is explained with what to try next. While you learn to serve, every serve is yours. The **TUTORIAL** button in the bottom right corner plays it again.
 
 The player camera follows the rally: it moves in after your shot, widens as the ball comes back, and pans a little with the ball. Rotating or zooming the camera stops this, and `1` or `R` brings it back. **DISPLAY SETTINGS**, in the bottom right corner, sets the court's brightness.
 
@@ -132,11 +131,13 @@ Command | What it does
 `npm run build` | Typecheck and build to `dist/`
 `npm run relay` | Match relay on port 26780 (`PORT=8080 npm run relay` for another), serving `dist/` if it's built
 
-**URL options**, the Java edition's command-line flags as query parameters, for example `http://localhost:5173/?speed=0.8&view=courtside`:
+**URL options**, the Java edition's command-line flags as query parameters, for example `http://localhost:5173/?dev&speed=0.8&view=courtside`:
 
 Option | Effect
 :-- | :--
-`speed=0.8` | Game speed, from 0.1 to 1 (default 0.65)
+`dev` | The developer's page: `[` / `]` step the game speed, the speed is shown, and `speed=` works
+`speed=0.8` | Game speed, from 0.1 to 1 (default 0.65); with `dev` only
+`tutorial` / `tutorial=off` | Show the tutorial every time / never
 `follow=off` | Start with the follow camera off
 `lift=off` | Turn off the automatic paddle lift
 `assist=off` | Leave every hit to the raw physics, without the aimed direction and power, or the serve assist

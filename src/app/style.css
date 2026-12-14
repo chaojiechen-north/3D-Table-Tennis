@@ -41,8 +41,8 @@ html, body {
   padding: 6px 12px;
   white-space: pre;
 }
-.hud-call { color: #f1efe4; font-weight: 700; white-space: normal; max-width: min(560px, 70vw); }
-.hud-legend { position: absolute; left: 26px; bottom: 26px; padding: 8px 14px; white-space: normal; max-width: 52vw; }
+.hud-call { color: #f1efe4; font-weight: 700; white-space: normal; max-width: min(560px, 52vw); }
+.hud-legend { position: absolute; left: 26px; bottom: 26px; padding: 8px 14px; white-space: normal; max-width: max(240px, calc(100vw - 700px)); }
 .hud-help { color: #bac6c8; font-size: 10px; }
 .hud-bottom-right {
   position: absolute; right: 26px; bottom: 26px;
@@ -165,10 +165,10 @@ html, body {
 .hud-keys { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; align-items: center; }
 .hud-key { padding: 5px 10px; min-width: 74px; font-weight: 600; }
 
-/* The tutorial card: top centre, out of the scoreboard's way; only its buttons take the mouse. */
+/* The tutorial card: top right, clear of the score and the umpire's call; only its buttons take the mouse. */
 .tutorial {
-  position: absolute; top: 22px; left: 50%; transform: translateX(-50%);
-  width: min(520px, 60vw);
+  position: absolute; top: 26px; right: 26px;
+  width: min(460px, 38vw);
   padding: 14px 18px;
   display: flex; flex-direction: column; gap: 7px;
   background: var(--panel);
@@ -184,3 +184,5 @@ html, body {
 .tutorial-row { display: flex; justify-content: flex-end; gap: 7px; margin-top: 4px; }
 .tutorial-done { border-color: #7fc98a; background: rgba(22, 52, 36, 0.92); }
 .tutorial-done .tutorial-title::after { content: "  ✓"; color: #7fc98a; }
+.tutorial-tip { font-size: 13px; line-height: 1.4; color: #f0c65a; }
+.tutorial-tip-good { color: #7fc98a; font-weight: 600; }
