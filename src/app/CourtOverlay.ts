@@ -53,7 +53,7 @@ export class CourtOverlay {
     private readonly KeyHint = Make("div", "hud-hint", "Click a key, then press the new one · Esc cancels");
 
     constructor(Rig: CameraRig, Brightness: { Get: () => number; Set: (Percent: number) => void }, Tilt: TiltSettings,
-                private readonly Keys: KeyBindings) {
+                private readonly Keys: KeyBindings, private readonly Dev = false) {
         // The tilt dial: the ring is the 45-degree limit, the dot where the face points within it.
         const Svg = "http://www.w3.org/2000/svg";
         const Dial = document.createElementNS(Svg, "svg");
@@ -141,6 +141,7 @@ export class CourtOverlay {
         // The keys: each action's key is a button; click it, then press the key to bind.
         const KeyList = Make("div", "hud-keys");
         for (const Action of KeyBindings.All()) {
+            if (!Dev && (Action === "Slower" || Action === "Faster")) continue;   // speed control is for development
             const Key = Button("", () => this.StartRebinding(Action));
             Key.classList.add("hud-key");
             this.KeyButtons.set(Action, Key);
@@ -164,7 +165,7 @@ export class CourtOverlay {
             const L = (Action: KeyAction) => Keys.Label(Action);
             Legend.textContent = `MOUSE  move racket   ·   DOUBLE-CLICK  toss to serve   ·   ${L("TiltDown")} / ${L("TiltUp")}  face down / up`
                 + `   ·   ${L("TiltRight")} / ${L("TiltLeft")}  face right / left   ·   ${L("Level")}  level   ·   ${L("NextPoint")}  next point`
-                + `   ·   ${L("Slower")} / ${L("Faster")}  slower / faster   ·   ${L("Pause")}  pause   ·   ${L("Follow")}  follow camera   ·   ${L("Match")}  match`;
+                + (Dev ? `   ·   ${L("Slower")} / ${L("Faster")}  slower / faster` : "") + `   ·   ${L("Pause")}  pause   ·   ${L("Follow")}  follow camera   ·   ${L("Match")}  match`;
             for (const [Action, Key] of this.KeyButtons) Key.textContent = this.Rebinding === Action ? "PRESS A KEY" : Keys.Label(Action);
         };
         Keys.OnChange(ShowKeys);
@@ -217,7 +218,15 @@ export class CourtOverlay {
     }
 
     /** The game speed, or that it is paused, set by the game loop when either changes. */
-    ShowSpeed(Line: string): void { this.Speed.textContent = Line; }
+    /**
+     * The game speed, or that it is paused or online. Players see only PAUSED and ONLINE MATCH: the
+     * speed itself is shown in the developer's build ("?dev") alone.
+     */
+    ShowSpeed(Line: string): void {
+        const Shown = this.Dev ? Line : Line.replace(/^SPEED\s+\d+%(\s+·\s+)?/, "");
+        this.Speed.textContent = Shown;
+        this.Speed.hidden = Shown === "";
+    }
 
     /**
      * Whose serve it is (null while balls are fed) and what the player is waiting for, e.g.

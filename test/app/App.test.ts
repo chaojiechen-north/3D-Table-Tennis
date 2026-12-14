@@ -11,6 +11,8 @@ import { KeyBindings } from "../../src/app/input/KeyBindings";
 import { TiltSettings } from "../../src/app/input/TiltSettings";
 import { SpinLine } from "../../src/app/SpinLine";
 import { TiltLine } from "../../src/app/TiltLine";
+import { Tutorial } from "../../src/app/Tutorial";
+import { Point } from "../../src/game/Referee";
 import { Check, F } from "../Measure";
 
 // ---- SpinLine: the spin named as the player sees it: topspin and backspin by their sense, sidespin by which way it curves on screen.
@@ -113,6 +115,34 @@ test("StoredBindingsThatClashGoBackToTheDefaults", () => {
     expect(Keys.Key("TiltDown")).toBe("KeyW");
     expect(KeyBindings.LabelOf("BracketLeft")).toBe("[");
     expect(KeyBindings.LabelOf("Space")).toBe("SPACE");
+});
+
+// ---- Tutorial: every way the player's serve can fail under [ITTF] 2.6 gets its own plain tip.
+
+test("EachServiceFaultIsExplainedWithWhatToTry", () => {
+    const Fault = (Law: string, How: string) => new Point("Far", `${Law}: {Near}'s service was a fault (2.10.1.1); ${How}`);
+    const Cases: [Point, string][] = [
+        [Fault("2.6.3", "the ball was struck before it was falling"), "still going up"],
+        [Fault("2.6.2", "the toss rose 10 cm, less than 16 cm"), "too low"],
+        [Fault("2.6.4", "the ball was struck below the playing surface"), "below the table"],
+        [Fault("2.6.4", "the ball was struck in front of the end line"), "behind your end"],
+        [Fault("2.6.2", "the toss touched the table before it was struck"), "onto the table"],
+        [Fault("2.6.2", "the toss was not struck before it touched the floor"), "without being hit"],
+        [Fault("2.6.3", "it bounced twice on their own court"), "harder"],
+        [Fault("2.6.3", "it did not touch their own court first"), "bounce on your side first"],
+        [Fault("2.6.3", "it missed {Far}'s court and touched the floor"), "softer"],
+        [Fault("2.6.3", "it missed {Far}'s court"), "softer"],
+        [new Point(null, "2.9.1.1: {Near}'s service touched the net"), "let"],
+    ];
+    let Measured = "";
+    let AllRight = true;
+    for (const [Called, Expected] of Cases) {
+        const Said = Tutorial.Coach(Called);
+        const Right = Said.includes(Expected) && !Said.includes("{");
+        AllRight &&= Right;
+        Measured += `${Expected}: ${Right ? "ok" : "WRONG (" + Said + ")"}; `;
+    }
+    Check(AllRight, Measured);
 });
 
 // ---- The camera and the cursor: what the Java edition's Xform and CursorRay tests guarded, in a frame that needs no flip.
