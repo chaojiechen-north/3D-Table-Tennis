@@ -1,7 +1,7 @@
 /**
- * The racket-face keys, tapped rather than held: each tap of W turns the face one step down, S up,
- * A right and D left (README, Controls), and Q sets it level again. A tap of the opposite key takes
- * a step back. Input only; the follower counts the steps and owns the face. Keys are
+ * The racket-face keys: each tap of W turns the face a few degrees down, S up, A right and D left
+ * (README, Controls), a held key keeps turning it, and Q sets it level again. The opposite key turns
+ * it back. Input only; the follower owns the face. Keys are
  * KeyboardEvent.code values, so they sit in the same place on any keyboard layout.
  */
 export type FaceTap = { Up: number; Right: number } | "Reset";

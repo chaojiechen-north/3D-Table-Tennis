@@ -12,6 +12,7 @@ import { CameraRig } from "./camera/CameraRig";
 import { CourtOverlay } from "./CourtOverlay";
 import { GameLoop } from "./GameLoop";
 import { RacketControl } from "./input/RacketControl";
+import { TiltSettings } from "./input/TiltSettings";
 import { MatchPage } from "./MatchPage";
 import { TableScene } from "./scene/TableScene";
 import "./style.css";
@@ -54,7 +55,9 @@ if (Options.get("follow") === "off") Rig.SetFollowing(false);
 Rig.Attach(Renderer.domElement);
 
 const Hand = new CursorFollower(ReachEnvelope.Neutral);
-const Racket = new RacketControl(Hand, Rig.Camera);
+// How the face keys turn the face, as the player set it in the control settings last time.
+const Tilt = new TiltSettings();
+const Racket = new RacketControl(Hand, Rig.Camera, Tilt);
 
 /**
  * The hitting helps as the URL sets them, for a practice rally and a match alike. "lift=off"
@@ -97,7 +100,7 @@ const Hud = new CourtOverlay(Rig, {
         ShowBrightness();
         try { localStorage.setItem("courtBrightness", String(Brightness)); } catch { /* not kept */ }
     },
-});
+}, Tilt);
 if (Options.has("settings")) Hud.ShowDisplaySettings();
 document.getElementById("ui")!.append(Hud.Root);
 

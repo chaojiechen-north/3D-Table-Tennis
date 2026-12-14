@@ -124,9 +124,11 @@ only for JavaFX's flipped, scaled space). Never hard-code a size in scene code; 
 1. `CursorRay.OnPlane` meets the cursor ray with the plane at `ReachEnvelope.HitY`.
 2. `ReachEnvelope.Clamp` limits it to where the racket may be.
 3. `CursorFollower` moves the racket toward it at `TrackSpeed`, eases the face toward its tilt,
-   and rolls the grip with `PlayerGrip`. The face keys are tapped (`FaceKeys`, owner, Dec 2026): each
-   tap is one of `TiltSteps` (9) steps (`NudgeTilt`), an opposite tap takes one back, a held key
-   keeps tapping (`RacketControl.HoldDelay`/`HoldEvery`; the browser's auto-repeat doesn't count), and `Q` or the player's hit (`Rally.Step`) sets the face level (`ResetTilt`).
+   and rolls the grip with `PlayerGrip`. The face tilt is smooth (`FaceKeys`, owner, Dec 2026): each
+   tap turns it `StepDegrees` (default 2°, 1 to 3) on its axis (`NudgeTilt`), an opposite tap turns it back, a held key
+   repeats every `RepeatEvery` ms after `HoldDelay` ms (`app/input/TiltSettings`, set by the player in Control
+   settings and kept in localStorage; the browser's auto-repeat doesn't count). The total tilt is capped at
+   `MostTilt` (45°) on both axes together (`SetFaceTilt`). `Q` or the player's hit (`Rally.Step`) sets the face level (`ResetTilt`).
 4. The lift: while `Referee.Awaiting("Near")`, `Rally` passes the ball's height to `LiftToward`
    (clamped to `HitY`..`HighestLift`). `?lift=off` disables it.
 5. The swing: `Swing.Read` turns the smoothed motion into the contact's swing: forward saturates
@@ -163,6 +165,4 @@ The camera is the player's stance: `GameLoop` calls `Hand.SetStance(Rig.Eye(), R
 
 ## Open work (from the Java edition's HANDOFF.md)
 
-1. Racket tilt: the owner wants about 45° again; both axes fully tapped give atan(√2) ≈ 55°. Ask whether to
-   cap the combined tilt or lower `CursorFollower.FaceTilt`.
-2. Doubles: order of play (2.8.3) in the `Referee`, and the match code to fill four seats.
+1. Doubles: order of play (2.8.3) in the `Referee`, and the match code to fill four seats.

@@ -82,6 +82,20 @@ test("EachFaceKeyTiltsItsOwnWayAndLettingGoSquaresIt", () => {
     Check(AllRight, Measured);
 });
 
+/**
+ * The owner's cap (Dec 2026): the face turns no more than 45 degrees from square in all, even fully
+ * tilted on both axes, where two 45-degree leans would otherwise give atan(sqrt 2) = 54.7 degrees.
+ */
+test("BothAxesFullyTiltedStillTurnTheFaceOnly45Degrees", () => {
+    const Hand = new CursorFollower(Start);
+    for (let Tap = 0; Tap < 40; Tap++) Hand.NudgeTilt(1, 1, 3);
+    for (let Step = 0; Step < FixedClock.StepsPerSecond / 2; Step++) Hand.Advance(FixedClock.Step);
+    const Turned = Degrees(Hand.Pose().Normal, CursorFollower.Square);
+    const Said = Hand.TiltDegrees();
+    Check(Turned <= 45.01 && Turned >= 44.9 && Math.abs(Said.Total - Turned) < 0.05 && Hand.Pose().Normal.Y > 0 && Hand.Pose().Normal.X > 0,
+          `fully tilted up and right: face ${F(Turned, 2)} deg from square (said ${F(Said.Total, 2)}: up ${F(Said.Up, 1)}, right ${F(Said.Right, 1)})`);
+});
+
 /** A snapped face would read as enormous spin once hitting arrives; it eases over about 1/8 s. */
 test("TheFaceTurnsOverAnEighthOfASecondNotInOneStep", () => {
     const Hand = new CursorFollower(Start);

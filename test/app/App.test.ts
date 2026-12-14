@@ -7,6 +7,7 @@ import { ReachEnvelope } from "../../src/game/control/ReachEnvelope";
 import { CameraRig } from "../../src/app/camera/CameraRig";
 import { OnPlane } from "../../src/app/input/CursorRay";
 import { FaceKeys } from "../../src/app/input/FaceKeys";
+import { TiltSettings } from "../../src/app/input/TiltSettings";
 import { SpinLine } from "../../src/app/SpinLine";
 import { TiltLine } from "../../src/app/TiltLine";
 import { Check, F } from "../Measure";
@@ -28,7 +29,7 @@ test("SidespinSaysWhichWayItCurvesOnScreen", () => {
     expect(Of(new Vec3(0, 0, 6), 10, -30)).toBe("SPIN   topspin 10 rev/s   ·   sidespin 30 rev/s, curving left");
 });
 
-// ---- FaceKeys: taps of W/S tilt the face down/up and A/D right/left, as the README's Controls table says; Q levels it.
+// ---- FaceKeys: W/S turn the face down/up and A/D right/left, as the README's Controls table says; Q levels it.
 
 test("EachKeyTiltsTheWayTheReadmeSays", () => {
     expect(FaceKeys.Tap("KeyW")).toEqual({ Up: -1, Right: 0 });
@@ -42,11 +43,42 @@ test("OtherKeysAreNotFaceKeys", () => {
     for (const Other of ["KeyR", "KeyH", "Digit1", "ArrowUp"]) expect(FaceKeys.Tap(Other), Other + " is not a face key").toBeNull();
 });
 
-/** The HUD's bar fills one cell per step and names the way the face turns. */
-test("TheTiltBarCountsTaps", () => {
-    expect(TiltLine.Describe(0, 0)).toBe("TILT   level");
-    expect(TiltLine.Describe(0, 3 / 9)).toBe("TILT   right ■■■□□□□□□ 3/9   ·   Q levels");
-    expect(TiltLine.Describe(-1, -1)).toBe("TILT   left ■■■■■■■■■ 9/9   ·   down ■■■■■■■■■ 9/9   ·   Q levels");
+/** The HUD gives the tilt in degrees out of the most it may be, then each axis by the way the face turns. */
+test("TheTiltLineGivesTheAngleOutOf45", () => {
+    expect(TiltLine.Describe({ Up: 0, Right: 0, Total: 0.3 })).toBe("TILT   level");
+    expect(TiltLine.Describe({ Up: 0, Right: 20, Total: 20 })).toBe("TILT   20°/45°   ·   right 20°   ·   Q levels");
+    expect(TiltLine.Describe({ Up: -35.3, Right: -35.3, Total: 45 })).toBe("TILT   45°/45°   ·   left 35°  down 35°   ·   Q levels");
+});
+
+// ---- TiltSettings: the player's tilt step, repeat and hold delay, each held to its range and kept between visits.
+
+function MemoryStore(): Pick<Storage, "getItem" | "setItem"> {
+    const Kept = new Map<string, string>();
+    return { getItem: Key => Kept.get(Key) ?? null, setItem: (Key, Value) => { Kept.set(Key, Value); } };
+}
+
+test("TiltSettingsStartAtTheirDefaultsAndStayInRange", () => {
+    const Store = MemoryStore();
+    const Tilt = new TiltSettings(Store);
+    expect(Tilt.Get("StepDegrees")).toBe(2);
+    expect(Tilt.Get("RepeatEvery")).toBe(30);
+    expect(Tilt.Get("HoldDelay")).toBe(250);
+    Tilt.Set("StepDegrees", 9);       // the owner's range is 1 to 3 degrees
+    Tilt.Set("HoldDelay", 400);
+    expect(Tilt.Get("StepDegrees")).toBe(3);
+    const Again = new TiltSettings(Store);
+    expect(Again.Get("StepDegrees")).toBe(3);
+    expect(Again.Get("HoldDelay")).toBe(400);
+    Again.Reset();
+    expect(new TiltSettings(Store).Get("HoldDelay")).toBe(250);
+});
+
+test("ABrokenStoredSettingGivesTheDefault", () => {
+    const Store = MemoryStore();
+    Store.setItem("tiltSettings", "{not json");
+    expect(new TiltSettings(Store).Get("RepeatEvery")).toBe(30);
+    Store.setItem("tiltSettings", JSON.stringify({ RepeatEvery: "fast" }));
+    expect(new TiltSettings(Store).Get("RepeatEvery")).toBe(30);
 });
 
 // ---- The camera and the cursor: what the Java edition's Xform and CursorRay tests guarded, in a frame that needs no flip.
