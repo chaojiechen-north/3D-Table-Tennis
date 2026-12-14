@@ -72,6 +72,10 @@ Scroll wheel | Zoom
 `R` | Reset the camera
 `H` | Hide or show the on-screen display
 
+These are the default keys. **CONTROL SETTINGS**, in the bottom right corner, lets you change any of them (click a key, then press the new one; the camera views stay on `1` to `8`), along with how the face keys tilt the paddle. Your keys and settings are kept in your browser.
+
+**Tutorial.** The first time you open the game, a short tutorial walks you through moving, tilting, levelling, hitting and serving; each step moves on as soon as you've done it. The **TUTORIAL** button in the bottom right corner plays it again.
+
 The player camera follows the rally: it moves in after your shot, widens as the ball comes back, and pans a little with the ball. Rotating or zooming the camera stops this, and `1` or `R` brings it back. **DISPLAY SETTINGS**, in the bottom right corner, sets the court's brightness.
 
 ### Rules

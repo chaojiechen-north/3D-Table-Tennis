@@ -7,6 +7,7 @@ import { ReachEnvelope } from "../../src/game/control/ReachEnvelope";
 import { CameraRig } from "../../src/app/camera/CameraRig";
 import { OnPlane } from "../../src/app/input/CursorRay";
 import { FaceKeys } from "../../src/app/input/FaceKeys";
+import { KeyBindings } from "../../src/app/input/KeyBindings";
 import { TiltSettings } from "../../src/app/input/TiltSettings";
 import { SpinLine } from "../../src/app/SpinLine";
 import { TiltLine } from "../../src/app/TiltLine";
@@ -79,6 +80,39 @@ test("ABrokenStoredSettingGivesTheDefault", () => {
     expect(new TiltSettings(Store).Get("RepeatEvery")).toBe(30);
     Store.setItem("tiltSettings", JSON.stringify({ RepeatEvery: "fast" }));
     expect(new TiltSettings(Store).Get("RepeatEvery")).toBe(30);
+});
+
+// ---- KeyBindings: the player's keys, swapped rather than doubled, kept between visits.
+
+test("ARebindingSwapsKeysSoNoActionLosesOne", () => {
+    const Store = MemoryStore();
+    const Keys = new KeyBindings(Store);
+    expect(Keys.Key("Pause")).toBe("KeyP");
+    expect(Keys.Bind("Pause", "KeyQ")).toBe(true);      // Q was Level: Level takes P
+    expect(Keys.Key("Pause")).toBe("KeyQ");
+    expect(Keys.Key("Level")).toBe("KeyP");
+    expect(FaceKeys.Tap("KeyP", Keys)).toBe("Reset");
+    expect(FaceKeys.Tap("KeyQ", Keys)).toBeNull();
+    const Again = new KeyBindings(Store);
+    expect(Again.Key("Pause")).toBe("KeyQ");
+    expect(Again.Label("Level")).toBe("P");
+});
+
+test("CameraViewKeysAndEscCannotBeBound", () => {
+    const Keys = new KeyBindings(MemoryStore());
+    expect(Keys.Bind("TiltDown", "Digit3")).toBe(false);
+    expect(Keys.Bind("TiltDown", "Escape")).toBe(false);
+    expect(Keys.Key("TiltDown")).toBe("KeyW");
+});
+
+test("StoredBindingsThatClashGoBackToTheDefaults", () => {
+    const Store = MemoryStore();
+    Store.setItem("keyBindings", JSON.stringify({ Pause: "KeyW" }));   // W is also TiltDown's default
+    const Keys = new KeyBindings(Store);
+    expect(Keys.Key("Pause")).toBe("KeyP");
+    expect(Keys.Key("TiltDown")).toBe("KeyW");
+    expect(KeyBindings.LabelOf("BracketLeft")).toBe("[");
+    expect(KeyBindings.LabelOf("Space")).toBe("SPACE");
 });
 
 // ---- The camera and the cursor: what the Java edition's Xform and CursorRay tests guarded, in a frame that needs no flip.

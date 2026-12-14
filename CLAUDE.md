@@ -27,7 +27,8 @@ RUN_KNOWN_FAILING=1 npm test         # include APushingPlayerRallies (see below)
 
 No linter or formatter is configured. Visual QA: Playwright (preinstalled in cloud sessions)
 against `npm run dev`, with the URL options in the README (`?view=courtside&aim=0.2,1.5&ball=0,0.3,1.0`);
-`window.TableTennis` exposes `{ Loop, Rig, Hand }` for scripted checks.
+`window.TableTennis` exposes `{ Loop, Rig, Hand, Keys, Guide }` for scripted checks. The tutorial opens on a
+fresh browser profile unless the URL pins `aim` or `ball` or says `?tutorial=off`.
 
 ## Architecture
 
@@ -103,7 +104,10 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
 - **`src/app`**: the Three.js shell. `main.ts` is the composition root and reads the URL options.
   `GameLoop` (requestAnimationFrame) turns frame time into whole fixed steps. `camera/CameraRig`
   holds the views, orbit/zoom and the follow camera. `input/` maps the mouse (`CursorRay`) and the
-  face keys to the racket. `CourtOverlay` is the HUD, `MatchPage` hosts or joins. `scene/` holds
+  face keys to the racket through the player's `KeyBindings` (every action's key, rebindable in Control
+  settings, kept in localStorage; `1`-`8` and Esc are reserved). `CourtOverlay` is the HUD (score, call,
+  spin, the tilt dial and angle out of 45°, Control/Display settings), `Tutorial` the first-run guide whose
+  steps advance on what the player does (`?tutorial` forces it, `?tutorial=off` hides it), `MatchPage` hosts or joins. `scene/` holds
   the geometry and materials; it only reads game state.
 
 ### Fixed clock

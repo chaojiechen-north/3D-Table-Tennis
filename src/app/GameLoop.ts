@@ -34,6 +34,10 @@ export class GameLoop {
     private Net: NetSession | null = null;
     private OnOpponentLost: () => void = () => {};
 
+    /** The player's hits so far, every rally counted: the tutorial watches it. */
+    private Hits = 0;
+    private OnFrame: () => void = () => {};
+
     private Before: RallyView;
     private After: RallyView;
     private LastFrame = -1;
@@ -78,8 +82,10 @@ export class GameLoop {
             this.After = this.Game.View();
             this.World.RecordBall(this.After.Ball, FixedClock.Step);
             this.MarkContacts();
+            if (this.Game.LastStep().Racket === Rally.PlayerRacket) this.Hits++;
         }
         this.Draw(RallyView.Between(this.Before, this.After, this.Clock.Alpha()));
+        this.OnFrame();
         // After drawing, so a mark riding on a racket follows where it was just drawn.
         this.World.Advance(Seconds);
         this.Render();
@@ -87,6 +93,12 @@ export class GameLoop {
 
     /** The rally being played now. */
     Current(): Rally { return this.Game; }
+
+    /** How many times the player has struck the ball, every rally counted. */
+    PlayerHits(): number { return this.Hits; }
+
+    /** Told once a frame, after drawing: the tutorial checks what the player has done. */
+    SetOnFrame(Listener: () => void): void { this.OnFrame = Listener; }
 
     /** Plays Next from now on, in place of the current rally. */
     SetGame(Next: Rally): void {
@@ -164,7 +176,7 @@ export class GameLoop {
         View.Rackets.forEach((Each, Index) => this.World.PoseRacket(Index, Each.Centre, Each.Normal, Each.Roll));
         this.World.PlaceBall(View.Ball.Position);
         this.Hud.ShowSpin(SpinLine.Describe(View.Ball));
-        this.Hud.ShowTilt(TiltLine.Describe(this.Hand.TiltDegrees()));
+        this.Hud.ShowTilt(TiltLine.Describe(this.Hand.TiltDegrees()), this.Hand.RightTilt(), this.Hand.UpTiltNow());
         this.Hud.ShowScore(this.Game.Score(), this.Game.LastPoint());
         const Prompt = !this.Game.Serving() ? ""
             : this.Game.AwaitingToss() ? "DOUBLE-CLICK TO SERVE"

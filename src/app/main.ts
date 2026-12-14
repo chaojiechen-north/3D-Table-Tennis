@@ -11,9 +11,11 @@ import { CameraRig } from "./camera/CameraRig";
 import { CourtOverlay } from "./CourtOverlay";
 import { GameLoop } from "./GameLoop";
 import { RacketControl } from "./input/RacketControl";
+import { KeyBindings } from "./input/KeyBindings";
 import { TiltSettings } from "./input/TiltSettings";
 import { MatchPage } from "./MatchPage";
 import { TableScene } from "./scene/TableScene";
+import { Tutorial } from "./Tutorial";
 import "./style.css";
 
 /**
@@ -53,7 +55,9 @@ Rig.Attach(Renderer.domElement);
 const Hand = new CursorFollower(ReachEnvelope.Neutral);
 // How the face keys turn the face, as the player set it in the control settings last time.
 const Tilt = new TiltSettings();
-const Racket = new RacketControl(Hand, Rig.Camera, Tilt);
+// Which key does what, as the player set it in the control settings last time.
+const Keys = new KeyBindings();
+const Racket = new RacketControl(Hand, Rig.Camera, Tilt, Keys);
 
 /**
  * The hitting helps as the URL sets them, for a practice rally and a match alike. "lift=off"
@@ -96,7 +100,7 @@ const Hud = new CourtOverlay(Rig, {
         ShowBrightness();
         try { localStorage.setItem("courtBrightness", String(Brightness)); } catch { /* not kept */ }
     },
-}, Tilt);
+}, Tilt, Keys);
 if (Options.has("settings")) Hud.ShowDisplaySettings();
 document.getElementById("ui")!.append(Hud.Root);
 
@@ -139,6 +143,20 @@ const Page: MatchPage = new MatchPage(StartMatch, () => { Loop.EndNet(); BackToP
 document.getElementById("ui")!.append(Page.Root);
 Hud.SetOnMatch(() => { Racket.ReleaseAll(); Page.Open(); });
 
+// The tutorial: once on a new browser (not for scripted checks that pin the racket or the ball),
+// and again from its button. "?tutorial" shows it every time, "?tutorial=off" never.
+const Guide = new Tutorial(Keys);
+document.getElementById("ui")!.append(Guide.Root);
+Hud.SetOnTutorial(() => Guide.Open());
+Loop.SetOnFrame(() => {
+    if (!Guide.IsOpen()) return;
+    const At = Hand.Pose().Centre;
+    Guide.Watch({ RacketX: At.X, RacketZ: At.Z, TiltDegrees: Hand.TiltDegrees().Total,
+                  PlayerHits: Loop.PlayerHits(), AwaitingToss: Loop.Current().AwaitingToss() });
+});
+const TutorialOption = Options.get("tutorial");
+if (TutorialOption === "" || (TutorialOption !== "off" && Aim === null && HeldBall === null && Guide.FirstTime())) Guide.Open();
+
 window.addEventListener("keydown", Event => {
     // While the Match page is open, typing goes to it; only Esc reaches the game, to close it.
     if (Page.IsOpen()) {
@@ -146,9 +164,23 @@ window.addEventListener("keydown", Event => {
         return;
     }
     if (Event.ctrlKey || Event.metaKey || Event.altKey) return;
+    // While the player is choosing a key in the control settings, this press is the new key.
+    if (!Event.repeat && Hud.CaptureKey(Event.code)) { Event.preventDefault(); return; }
     if (Racket.KeyPressed(Event.code, Event.repeat)) { Event.preventDefault(); return; }
+    switch (Keys.ActionOf(Event.code)) {
+        case "ResetCamera": Rig.Reset(); return;
+        case "HideUi": Hud.ToggleVisible(); return;
+        // In a match the host puts every ball in play, so the next point on demand is practice only.
+        case "NextPoint": if (!Loop.Online()) Loop.Current().FeedNow(); Event.preventDefault(); return;
+        case "Match": Event.preventDefault(); Racket.ReleaseAll(); Page.Open(); return;
+        case "Slower": Loop.StepSpeed(-1); return;
+        case "Faster": Loop.StepSpeed(+1); return;
+        case "Pause": Loop.TogglePause(); return;
+        case "Follow": Rig.ToggleFollow(); return;
+        default: break;
+    }
     switch (Event.code) {
-        case "KeyR": case "Digit1": Rig.Reset(); break;
+        case "Digit1": Rig.Reset(); break;
         case "Digit2": Rig.View("courtside"); break;
         case "Digit3": Rig.View("overhead"); break;
         case "Digit4": Rig.View("reverse"); break;
@@ -156,14 +188,6 @@ window.addEventListener("keydown", Event => {
         case "Digit6": Rig.View("right"); break;
         case "Digit7": Rig.View("hall"); break;
         case "Digit8": Rig.View("racket"); break;
-        case "KeyH": Hud.ToggleVisible(); break;
-        // In a match the host puts every ball in play, so the next point on demand is practice only.
-        case "Space": if (!Loop.Online()) Loop.Current().FeedNow(); Event.preventDefault(); break;
-        case "KeyM": Event.preventDefault(); Racket.ReleaseAll(); Page.Open(); break;
-        case "BracketLeft": Loop.StepSpeed(-1); break;
-        case "BracketRight": Loop.StepSpeed(+1); break;
-        case "KeyP": Loop.TogglePause(); break;
-        case "KeyF": Rig.ToggleFollow(); break;
         default: return;
     }
 });
@@ -173,4 +197,4 @@ window.addEventListener("blur", () => Racket.ReleaseAll());
 
 Loop.Start();
 // For automated checks (Playwright): the loop and rally, read-only by convention.
-(window as unknown as { TableTennis: unknown }).TableTennis = { Loop, Rig, Hand };
+(window as unknown as { TableTennis: unknown }).TableTennis = { Loop, Rig, Hand, Keys, Guide };
