@@ -151,7 +151,9 @@ only for JavaFX's flipped, scaled space). Never hard-code a size in scene code; 
 5. The swing: `Swing.Read` turns the smoothed motion into the contact's swing: forward saturates
    toward `MostForward` (2 m/s), sideways is cut to `SideShare` (25%), vertical passes whole. A pull back
    is not a racket running from the ball but a chop: the contact meets a racket cutting down at `Swing.Cut`
-   (the pull on the same saturating curve), so it backspins even with `?assist=off`.
+   (the pull on the same saturating curve), so it backspins even with `?assist=off`. The racket remembers its
+   strongest pull for `CursorFollower.ChopMemory` (2 × `Swing.Smoothing`, owner: "touch times 2x"): while it is
+   not pushing forward, `Stroke()` carries that pull, so a flick just ended still chops.
 6. `ShotAssist` replaces the struck ball after a player hit (on by default).
 7. The aim help (`Rally.AimPlayer`, off by default, `?aimhelp=0.8`) turns the untouched face toward
    `Aiming.FaceToward`'s face as a bounced ball comes within 0.8 m.
