@@ -10,12 +10,16 @@ import { Vec3 } from "../engine/math/Vec3";
 import { RacketPose } from "./control/RacketPose";
 import { Swing } from "./control/Swing";
 
-/** The last shot: the heading aimed for and the contact's own, degrees right of straight, its pace, m/s, and how cleanly it was struck (0 to 1). */
+/**
+ * The last shot: the heading aimed for and the contact's own, degrees right of straight, its pace,
+ * m/s, how cleanly it was struck (0 to 1), and how hard it was chopped (Swing.Cut, m/s; 0 for a push).
+ */
 export interface Shot {
     readonly AimedDegrees: number;
     readonly PhysicalDegrees: number;
     readonly Pace: number;
     readonly Clean: number;
+    readonly Cut: number;
 }
 
 /**
@@ -65,11 +69,12 @@ export class ShotAssist {
 
     /**
      * TUNED: how much of a chop's cut (Swing.Cut, a pull back, m/s) counts as push for its pace. A
-     * real chop sends the ball back slow but deep, carried by the racket's cut down and through it;
-     * a still racket's pace alone drops it just over the net. The cut levels off at
-     * Swing.MostForward, so no chop reaches a drive's RefPace: a chop cannot be hit long.
+     * real chop sends the ball back deep, carried by the racket's cut down and through it; a still
+     * racket's pace alone drops it into the net from behind the end line. At 2.0 an ordinary 2 m/s
+     * pull (a 1.5 m/s cut) leaves at about RefPace and lands mid-court like an ordinary push; the
+     * cut levels off at Swing.MostForward, so even a full pull lands only a little deeper.
      */
-    static readonly ChopCarry = 1.0;
+    static readonly ChopCarry = 2.0;
 
     /** TUNED: degrees of heading a fully held A or D adds to the swing's. */
     static readonly KeyAim = 20;
@@ -184,7 +189,9 @@ export class ShotAssist {
         // The power: the arc that lands a RefPace ball with this spin mid-court on the wanted line,
         // its rise kept and its forward speed scaled to the push's pace, so more pace carries further.
         const Way = ShotAssist.Along(Aimed);
-        const Pace = ShotAssist.PaceAtRest + ShotAssist.PacePerPush * (ShotAssist.PushAlong(Moving, Way) + ShotAssist.ChopCarry * Swing.Cut(Moving, Way));
+        // The cut is read straight back from the face, as the spin is (Brush): a slide across while pulling is aim, not less cut.
+        const Cut = Swing.Cut(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket)));
+        const Pace = ShotAssist.PaceAtRest + ShotAssist.PacePerPush * (ShotAssist.PushAlong(Moving, Way) + ShotAssist.ChopCarry * Cut);
         const Spun = Contact.Bounce(ShotAssist.Square(Incoming, ShotAssist.FaceHeading(Racket)), Racket.Normal, ShotAssist.Brush(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))), ShotAssist.Tacky).Spin;
         const Top = SpinVector.TopRevs(Velocity, Spun), Side = Clamp(SpinVector.SideRevs(Spun), -ShotAssist.MaxSidespin, ShotAssist.MaxSidespin);
         const At = Struck.Position;
@@ -197,7 +204,7 @@ export class ShotAssist {
 
         // Turned onto the wanted line and left there: its sidespin bends it off the line, as it should be seen to.
         const Result = ShotAssist.Turned(Powered, Wanted - ShotAssist.Heading(Powered.Velocity));
-        this.LastShot = { AimedDegrees: Wanted, PhysicalDegrees: Physical, Pace: Result.Velocity.Length(), Clean };
+        this.LastShot = { AimedDegrees: Wanted, PhysicalDegrees: Physical, Pace: Result.Velocity.Length(), Clean, Cut };
         return Result;
     }
 
@@ -227,7 +234,7 @@ export class ShotAssist {
         const Powered = new BallState(Struck.Position, Vec3.Lerp(new Vec3(0, Velocity.Y, -Math.hypot(Velocity.X, Velocity.Z)), Planned, Steer),
                                       Vec3.Lerp(ShotAssist.Turned(Struck, -Physical).Spin, ShotAssist.SpinOf(Planned, Top, Side), Steer));
         const Result = ShotAssist.Turned(Powered, Wanted);
-        this.LastShot = { AimedDegrees: Wanted, PhysicalDegrees: Physical, Pace: Result.Velocity.Length(), Clean };
+        this.LastShot = { AimedDegrees: Wanted, PhysicalDegrees: Physical, Pace: Result.Velocity.Length(), Clean, Cut: Swing.Cut(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))) };
         return Result;
     }
 
@@ -286,9 +293,14 @@ export class ShotAssist {
         return Clamp(ShotAssist.SwipeHeading(Moving) + KeyTilt * ShotAssist.KeyAim, -ShotAssist.MostAim, ShotAssist.MostAim);
     }
 
-    /** The racket's horizontal travel as a heading, degrees right of straight, its forward part read as at least LeastPush. */
+    /**
+     * The racket's horizontal travel as a heading, degrees right of straight, its forward part read
+     * as at least LeastPush. A chop's pull back is its stroke as a push is a drive's, so its size
+     * counts as the forward part: sliding across during a firm pull aims a chop no wider than the
+     * same slide during a push as firm.
+     */
     static SwipeHeading(Moving: Vec3): number {
-        return ToDegrees(Math.atan2(Moving.X, Math.max(-Moving.Z, ShotAssist.LeastPush)));
+        return ToDegrees(Math.atan2(Moving.X, Math.max(Math.abs(Moving.Z), ShotAssist.LeastPush)));
     }
 
     /**
