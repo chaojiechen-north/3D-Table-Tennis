@@ -164,7 +164,7 @@ export class GameLoop {
         View.Rackets.forEach((Each, Index) => this.World.PoseRacket(Index, Each.Centre, Each.Normal, Each.Roll));
         this.World.PlaceBall(View.Ball.Position);
         this.Hud.ShowSpin(SpinLine.Describe(View.Ball));
-        this.Hud.ShowTilt(TiltLine.Describe(this.Hand.UpTiltNow(), this.Hand.RightTilt()));
+        this.Hud.ShowTilt(TiltLine.Describe(this.Hand.TiltDegrees()));
         this.Hud.ShowScore(this.Game.Score(), this.Game.LastPoint());
         const Prompt = !this.Game.Serving() ? ""
             : this.Game.AwaitingToss() ? "DOUBLE-CLICK TO SERVE"

@@ -38,7 +38,7 @@ Then open the address it prints (usually http://localhost:5173).
 
 The camera is where you stand, behind your end of the table. Move the mouse to move your paddle around your end, and swing it through the ball to hit it.
 
-- **Direction.** Swipe the paddle through the ball the way you want it to go: it heads that way. Each tap of `A` or `D` turns it a step further right or left (9 steps is the most). Aim too wide and it goes out.
+- **Direction.** Swipe the paddle through the ball the way you want it to go: it heads that way. Tilting the face with `A` or `D` turns it further right or left. Aim too wide and it goes out.
 - **Power.** Push the paddle forward through the ball. A gentle push drops short or into the net, an ordinary one lands mid-court, a harder one lands deep and fast, and too hard a one flies past the end.
 - **Spin.** A sideways swipe also spins the ball, as much as a real serve (about 40 rev/s for a firm swipe, up to 80), and you can watch it curve off the line you swiped, back toward the middle of the table. The more your swipe crosses the paddle's face instead of pushing into it, the more spin it gives, as a thin brush does. When a sidespun ball bounces, it snaps further the way it was curving.
 - **Height.** Once the ball has bounced on your side, your paddle rises to its height by itself.
@@ -46,7 +46,7 @@ The camera is where you stand, behind your end of the table. Move the mouse to m
 
 A ball met near the edge of the paddle follows your aim less than one met in the middle. The display on the left shows the score, who won the last point and why, the spin on the ball, and the paddle's tilt.
 
-**Tilting the paddle.** Each tap of a face key moves the tilt one step, 9 steps tilt it fully, and a tap of the opposite key takes a step back (`A` counters `D`). Holding a key keeps stepping quickly, reaching full tilt in about half a second. The tilt stays until you hit the ball, which sets the face level again, or until you press `Q`.
+**Tilting the paddle.** The tilt is smooth: each tap of a face key turns the face 2°, and holding the key keeps turning it after a short wait (2° every 30 ms, so full tilt takes under a second). The opposite key turns it back (`A` counters `D`). The face tilts at most 45° in all, even with two keys held, and the display shows how far it is tilted out of 45°. **Control settings** (bottom right) sets the degrees per step (1 to 3), how often a held key repeats, and how long you hold before it starts. The tilt stays until you hit the ball, which sets the face level again, or until you press `Q`.
 
 > **Note:** While hitting is being developed, the game starts at 65% speed. Press `[` and `]` to make it slower or faster.
 
@@ -56,8 +56,8 @@ Input | Action
 :-- | :--
 Mouse movement | Move the paddle
 Swing through the ball | Hit the ball
-`W` / `S` (tap or hold) | Tilt the paddle face down / up, a step per tap
-`A` / `D` (tap or hold) | Tilt the paddle face right / left, a step per tap
+`W` / `S` (tap or hold) | Tilt the paddle face down / up
+`A` / `D` (tap or hold) | Tilt the paddle face right / left
 `Q` | Set the paddle face level again
 Double-click | Toss the ball to serve
 `Space` | Next point now (practice)

@@ -4,6 +4,7 @@ import { ReachEnvelope } from "../../game/control/ReachEnvelope";
 import { CameraRig } from "../camera/CameraRig";
 import { OnPlane } from "./CursorRay";
 import { FaceKeys } from "./FaceKeys";
+import { TiltSettings } from "./TiltSettings";
 
 /**
  * The mouse and the face keys drive the player's racket. The cursor aims on the hitting plane; a
@@ -15,16 +16,12 @@ import { FaceKeys } from "./FaceKeys";
 export class RacketControl {
     private OnToss: () => void = () => {};
 
-    /** TUNED: ms a face key is held before it starts tapping by itself, long enough that a quick tap stays one step. */
-    static readonly HoldDelay = 160;
-
-    /** TUNED: ms between a held key's taps: the last 8 steps to full tilt take about 0.3 s. */
-    static readonly HoldEvery = 40;
-
-    /** Each held face key's running timer (the HoldDelay timeout, then the HoldEvery interval). */
+    /** Each held face key's running timer (the hold delay's timeout, then the repeat interval). */
     private readonly Holding = new Map<string, number>();
 
-    constructor(private readonly Hand: CursorFollower, private readonly Camera: THREE.PerspectiveCamera) {}
+    constructor(private readonly Hand: CursorFollower,
+                private readonly Camera: THREE.PerspectiveCamera,
+                private readonly Tilt: TiltSettings = new TiltSettings()) {}
 
     /** Told each double-click on the court: the player's toss. */
     SetOnToss(Listener: () => void): void { this.OnToss = Listener; }
@@ -46,31 +43,32 @@ export class RacketControl {
     }
 
     /**
-     * True if the key was a face key, which the caller should then leave alone. A press is one tap,
-     * and a key held past HoldDelay keeps tapping every HoldEvery, so a full tilt can be held as
-     * well as tapped ("add some hold, very quick"). The browser's own auto-repeat (Repeat) is not
-     * counted, so the speed is the same on every keyboard.
+     * True if the key was a face key, which the caller should then leave alone. A press turns the
+     * face one step of the player's StepDegrees, and a key held past their HoldDelay keeps turning
+     * it a step every RepeatEvery ms, so the face turns smoothly while the key is down. The
+     * browser's own auto-repeat (Repeat) is not counted, so the speed is the same on every keyboard.
      */
     KeyPressed(Code: string, Repeat = false): boolean {
         const Tap = FaceKeys.Tap(Code);
         if (Tap === null) return false;
         if (Repeat || this.Holding.has(Code)) return true;
         if (Tap === "Reset") { this.Hand.ResetTilt(); return true; }
-        const Once = () => this.Hand.NudgeTilt(Tap.Up, Tap.Right);
+        const Degrees = this.Tilt.Get("StepDegrees"), Every = this.Tilt.Get("RepeatEvery");
+        const Once = () => this.Hand.NudgeTilt(Tap.Up, Tap.Right, Degrees);
         Once();
-        const Timer = window.setTimeout(() => this.Holding.set(Code, window.setInterval(Once, RacketControl.HoldEvery)), RacketControl.HoldDelay);
+        const Timer = window.setTimeout(() => this.Holding.set(Code, window.setInterval(Once, Every)), this.Tilt.Get("HoldDelay"));
         this.Holding.set(Code, Timer);
         return true;
     }
 
-    /** True if the key was a face key; a held one stops tapping. */
+    /** True if the key was a face key; a held one stops turning the face. */
     KeyReleased(Code: string): boolean {
         if (FaceKeys.Tap(Code) === null) return false;
         this.StopHolding(Code);
         return true;
     }
 
-    /** A window that loses focus never hears its keys come up, so every held key stops tapping; the tilt stays. */
+    /** A window that loses focus never hears its keys come up, so every held key stops turning the face; the tilt stays. */
     ReleaseAll(): void { [...this.Holding.keys()].forEach(Code => this.StopHolding(Code)); }
 
     private StopHolding(Code: string): void {

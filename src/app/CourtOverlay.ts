@@ -1,7 +1,9 @@
+import { CursorFollower } from "../game/control/CursorFollower";
 import { Point } from "../game/Referee";
 import { Score } from "../game/Scoreboard";
 import { Other, Side, SideNames } from "../game/Side";
 import { CameraRig } from "./camera/CameraRig";
+import { TiltSettingName, TiltSettings } from "./input/TiltSettings";
 
 function Make<K extends keyof HTMLElementTagNameMap>(Tag: K, Class: string, Text = ""): HTMLElementTagNameMap[K] {
     const Made = document.createElement(Tag);
@@ -33,6 +35,7 @@ export class CourtOverlay {
     private readonly Prompt = Make("div", "hud-chip hud-prompt");
     private ShownServer: Side | null = null;
     private readonly Display = Make("div", "hud-panel");
+    private readonly Controls = Make("div", "hud-panel");
     private readonly Views = Make("div", "hud-views");
     private ShownScore: Score | null = null;
     private ShownCall: Point | null = null;
@@ -40,7 +43,7 @@ export class CourtOverlay {
     private Badges: SideNames = { Near: "YOU", Far: "CPU" };
     private OnMatch: () => void = () => {};
 
-    constructor(Rig: CameraRig, Brightness: { Get: () => number; Set: (Percent: number) => void }) {
+    constructor(Rig: CameraRig, Brightness: { Get: () => number; Set: (Percent: number) => void }, Tilt: TiltSettings) {
         const Row = (Colour: string) => {
             const Line = Make("div", "score-row");
             const Name = Make("div", "score-name");
@@ -81,15 +84,43 @@ export class CourtOverlay {
                             Button("RESET TO 75%", () => { Brightness.Set(75); Show(); }));
         this.Display.hidden = true;
 
+        // How the face keys turn the face: each slider is one of TiltSettings, kept in the browser.
+        const Labels: Record<TiltSettingName, { Title: string; Unit: string }> = {
+            StepDegrees: { Title: "TILT PER STEP", Unit: "°" },
+            RepeatEvery: { Title: "HELD: A STEP EVERY", Unit: " ms" },
+            HoldDelay: { Title: "HOLD BEFORE REPEAT", Unit: " ms" },
+        };
+        const Shows: (() => void)[] = [];
+        for (const Name of TiltSettings.Names()) {
+            const Setting = TiltSettings.Settings[Name];
+            const Row = Make("div", "hud-panel-heading");
+            const Shown = Make("span", "", "");
+            Row.append(Make("span", "", Labels[Name].Title), Shown);
+            const Bar = Make("input", "hud-slider");
+            Object.assign(Bar, { type: "range", min: String(Setting.Least), max: String(Setting.Most), step: String(Setting.Step) });
+            Bar.tabIndex = -1;   // keys belong to the game, never to a focused slider
+            Bar.setAttribute("aria-label", Labels[Name].Title.toLowerCase());
+            const ShowOne = () => { Bar.value = String(Tilt.Get(Name)); Shown.textContent = `${Tilt.Get(Name)}${Labels[Name].Unit}`; };
+            Bar.addEventListener("input", () => { Tilt.Set(Name, Number(Bar.value)); ShowOne(); });
+            Bar.addEventListener("change", () => Bar.blur());
+            ShowOne();
+            Shows.push(ShowOne);
+            this.Controls.append(Row, Bar);
+        }
+        this.Controls.append(Make("div", "hud-hint", `W A S D turn the face · up to ${CursorFollower.MostTilt}° in all · Q levels`),
+                             Button("RESET TO DEFAULTS", () => { Tilt.Reset(); Shows.forEach(Show => Show()); }));
+        this.Controls.hidden = true;
+
         const Toggles = Make("div", "hud-row");
         Toggles.append(Button("M  MATCH", () => this.OnMatch()),
+                       Button("CONTROL SETTINGS", () => { this.Controls.hidden = !this.Controls.hidden; }),
                        Button("DISPLAY SETTINGS", () => { this.Display.hidden = !this.Display.hidden; }),
                        Button("CAMERA VIEWS", () => { this.Views.hidden = !this.Views.hidden; }));
         const BottomRight = Make("div", "hud-bottom-right");
-        BottomRight.append(this.Views, this.Display, Toggles);
+        BottomRight.append(this.Views, this.Controls, this.Display, Toggles);
 
         const Legend = Make("div", "hud-chip hud-legend",
-            "MOUSE  move racket   ·   DOUBLE-CLICK  toss to serve   ·   TAP W / S  face down / up   ·   TAP A / D  face right / left   ·   Q  level"
+            "MOUSE  move racket   ·   DOUBLE-CLICK  toss to serve   ·   W / S  face down / up   ·   A / D  face right / left   ·   Q  level"
             + "   ·   SPACE  next point   ·   [ / ]  slower / faster   ·   P  pause   ·   F  follow camera   ·   M  match");
         this.Prompt.hidden = true;
         this.Root.append(TopLeft, Legend, this.Prompt, BottomRight);
@@ -100,7 +131,7 @@ export class CourtOverlay {
     ShowSpin(Line: string): void { if (this.Spin.textContent !== Line) this.Spin.textContent = Line; }
 
     /** The game speed, or that it is paused, set by the game loop when either changes. */
-    /** The racket face's tapped tilt (TiltLine); called every frame, so the label changes only when the words do. */
+    /** The racket face's tilt (TiltLine); called every frame, so the label changes only when the words do. */
     ShowTilt(Line: string): void { if (this.Tilt.textContent !== Line) this.Tilt.textContent = Line; }
 
     ShowSpeed(Line: string): void { this.Speed.textContent = Line; }

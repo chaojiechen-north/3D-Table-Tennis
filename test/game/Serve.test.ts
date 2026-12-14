@@ -461,18 +461,18 @@ test("WithServingOffTheBallIsFed", () => {
 });
 
 /**
- * The tapped tilt (owner, Dec 2026): nine taps of A or D tilt the face fully, an opposite tap takes
- * one step back, and the tilt is spent on the shot: it still steers the serve it was set for, and
- * the face is level again once the ball has left the racket.
+ * The smooth tilt (owner, Dec 2026): each tap of A or D turns the face the step's degrees, an
+ * opposite tap turns it back, each axis stops at MostTilt (45), and the tilt is spent on the shot:
+ * it still steers the serve it was set for, and the face is level again once the ball has left the racket.
  */
-test("NineTapsTiltFullyAndTheHitSetsTheFaceLevel", () => {
+test("TapsTurnTheFaceByDegreesUpTo45AndTheHitSetsItLevel", () => {
     const Hand = new CursorFollower(new Vec3(0, 0, 1.95));
-    for (let Tap = 0; Tap < 12; Tap++) Hand.NudgeTilt(0, 1);
-    const Full = Hand.RightTilt();
-    Hand.NudgeTilt(0, -1);
-    const Countered = Hand.RightTilt();
-    for (let Tap = 0; Tap < 4; Tap++) Hand.NudgeTilt(-1, 0);
-    const Down = Hand.UpTiltNow();
+    for (let Tap = 0; Tap < 30; Tap++) Hand.NudgeTilt(0, 1, 2);
+    const Full = Hand.TiltDegrees().Right;
+    Hand.NudgeTilt(0, -1, 2);
+    const Countered = Hand.TiltDegrees().Right;
+    for (let Tap = 0; Tap < 4; Tap++) Hand.NudgeTilt(-1, 0, 2);
+    const Down = Hand.TiltDegrees().Up;
     Hand.ResetTilt();
     const Reset = Hand.RightTilt() === 0 && Hand.UpTiltNow() === 0;
 
@@ -481,8 +481,8 @@ test("NineTapsTiltFullyAndTheHitSetsTheFaceLevel", () => {
     const Heading = (Ball: BallState | null) => Ball === null ? NaN : Math.atan2(Ball.Velocity.X, -Ball.Velocity.Z) * 180 / Math.PI;
     const Steered = Heading(Tilted.Struck) - Heading(Straight.Struck);
     const Level = Tilted.Struck !== null && Tilted.Hand.RightTilt() === 0 && Tilted.Hand.UpTiltNow() === 0;
-    Check(Full === 1 && Math.abs(Countered - 8 / 9) < 1e-12 && Math.abs(Down + 4 / 9) < 1e-12 && Reset && Steered > 5 && Level,
-          `12 taps of A: ${F(Full, 3)}; one D back: ${F(Countered, 3)}; 4 taps of W: ${F(Down, 3)}; reset level: ${Reset}; `
+    Check(Math.abs(Full - 45) < 1e-9 && Math.abs(Countered - 43) < 1e-9 && Math.abs(Down + 8) < 1e-9 && Reset && Steered > 5 && Level,
+          `30 taps of A at 2 deg: right ${F(Full, 2)} deg; one D back: ${F(Countered, 2)} deg; 4 taps of W: ${F(Down, 2)} deg; reset level: ${Reset}; `
           + `a half-tilted serve heads ${F(Steered, 1)} deg right of a straight one; face level after the hit: ${Level}`);
 });
 

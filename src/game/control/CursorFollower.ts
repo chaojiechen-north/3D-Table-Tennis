@@ -1,4 +1,4 @@
-import { Clamp, ToRadians } from "../../engine/math/Numeric";
+import { Clamp, ToDegrees, ToRadians } from "../../engine/math/Numeric";
 import { Vec3 } from "../../engine/math/Vec3";
 import { PlayerGrip } from "./PlayerGrip";
 import { RacketPose } from "./RacketPose";
@@ -22,13 +22,23 @@ export class CursorFollower {
     static readonly Square = new Vec3(0, 0, -1);
 
     /**
-     * TUNED: a held face key tilts the face 45 degrees (1 against the forward 1), raised from 31
-     * at the player's request so the tilt reads clearly from the camera.
+     * The most the face tilts from square, degrees, in any direction: the owner's cap (Dec 2026,
+     * "cap at 45"). Tilted on both axes at once, the face still turns no further than this.
      */
-    static readonly FaceTilt = 1.0;
+    static readonly MostTilt = 45;
 
-    /** The taps of one face key from level to full tilt, at the owner's request ("9 times"). */
-    static readonly TiltSteps = 9;
+    /**
+     * A full tilt on one axis, as a lean against the forward 1: tan(MostTilt), so 1.0 at 45
+     * degrees (raised from 31 at the player's request so the tilt reads clearly from the camera).
+     */
+    static readonly FaceTilt = Math.tan(ToRadians(CursorFollower.MostTilt));
+
+    /**
+     * TUNED: degrees one tap (or one repeat of a held key) turns the face, by default. The tilt is
+     * smooth rather than 9 steps at the owner's request (Dec 2026, "1-3 degrees every so many ms");
+     * the player can set it from 1 to 3 in the control settings.
+     */
+    static readonly TiltStepDegrees = 2;
 
     /** TUNED: reaches a new face angle in ~1/8 s; a snapped face would read as enormous spin. */
     private static readonly FaceTau = 0.04;
@@ -111,23 +121,31 @@ export class CursorFollower {
     HoldBehind(Z: number | null): void { this.LeastZ = Z !== null && Number.isFinite(Z) ? Z : null; }
 
     /**
-     * The face's tilt, each axis in [-1, 1]: Up +1 turns the face up (open), -1 down (closed); Right
-     * +1 turns it toward the player's right, -1 left, both relative to the way the player faces.
+     * The face's tilt as leans, each axis in [-1, 1] of a full FaceTilt: Up +1 turns the face up
+     * (open), -1 down (closed); Right +1 turns it toward the player's right, -1 left, both relative
+     * to the way the player faces. Leaning both ways at once is held to MostTilt in all: the pair is
+     * scaled back onto that limit, keeping its direction.
      */
     SetFaceTilt(Up: number, Right: number): void {
-        this.UpTilt = Clamp(Up, -1, 1);
-        this.RightTiltNow = Clamp(Right, -1, 1);
+        const U = Clamp(Up, -1, 1), R = Clamp(Right, -1, 1);
+        const Lean = Math.hypot(U, R);
+        const Scale = Lean > 1 ? 1 / Lean : 1;
+        this.UpTilt = U * Scale;
+        this.RightTiltNow = R * Scale;
     }
 
     /**
-     * One tap of the face keys: Up and Right (each -1, 0 or +1) move the tilt one step of
-     * TiltSteps that way, so a full tilt takes TiltSteps taps and an opposite tap takes one back
-     * (owner, Dec 2026: "spam WASD 9 times to get full tilt ... A counters D"). The tilt stays
-     * until ResetTilt.
+     * One tap of the face keys: Up and Right (each -1, 0 or +1) turn the face Degrees further that
+     * way on that axis, smoothly rather than in fixed steps (owner, Dec 2026), and an opposite tap
+     * turns it back. Each axis stops at MostTilt, and the two together are held to it by
+     * SetFaceTilt. The tilt stays until ResetTilt.
      */
-    NudgeTilt(Up: number, Right: number): void {
-        const Step = 1 / CursorFollower.TiltSteps;
-        this.SetFaceTilt(CursorFollower.Snap(this.UpTilt + Math.sign(Up) * Step), CursorFollower.Snap(this.RightTiltNow + Math.sign(Right) * Step));
+    NudgeTilt(Up: number, Right: number, Degrees: number = CursorFollower.TiltStepDegrees): void {
+        const Turned = (Lean: number, Way: number) => {
+            const Angle = Clamp(CursorFollower.AngleOf(Lean) + Math.sign(Way) * Degrees, -CursorFollower.MostTilt, CursorFollower.MostTilt);
+            return Math.tan(ToRadians(Angle)) / CursorFollower.FaceTilt;
+        };
+        this.SetFaceTilt(Turned(this.UpTilt, Up), Turned(this.RightTiltNow, Right));
     }
 
     /** The tilt back to level: after the player's hit, and on the reset key. */
@@ -136,8 +154,20 @@ export class CursorFollower {
     /** The W/S tilt, -1 (down) to 1 (up). */
     UpTiltNow(): number { return this.UpTilt; }
 
-    /** A tilt to the nearest whole step, so many taps never drift off the steps. */
-    private static Snap(Tilt: number): number { return Math.round(Tilt * CursorFollower.TiltSteps) / CursorFollower.TiltSteps; }
+    /**
+     * The tilt in degrees: Up (negative down) and Right (negative left) on each axis, and Total,
+     * how far the face turns from square in all, never more than MostTilt.
+     */
+    TiltDegrees(): { Up: number; Right: number; Total: number } {
+        return {
+            Up: CursorFollower.AngleOf(this.UpTilt),
+            Right: CursorFollower.AngleOf(this.RightTiltNow),
+            Total: CursorFollower.AngleOf(Math.hypot(this.UpTilt, this.RightTiltNow)),
+        };
+    }
+
+    /** A lean's angle from square, degrees. */
+    private static AngleOf(Lean: number): number { return ToDegrees(Math.atan(Lean * CursorFollower.FaceTilt)); }
 
     /**
      * Carry the racket across toward the aim at TrackSpeed and up or down toward the lift at
