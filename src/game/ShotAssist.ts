@@ -63,6 +63,14 @@ export class ShotAssist {
     static readonly ServePaceAtRest = 4.0;
     static readonly ServePacePerPush = 0.68;
 
+    /**
+     * TUNED: how much of a chop's cut (Swing.Cut, a pull back, m/s) counts as push for its pace. A
+     * real chop sends the ball back slow but deep, carried by the racket's cut down and through it;
+     * a still racket's pace alone drops it just over the net. The cut levels off at
+     * Swing.MostForward, so no chop reaches a drive's RefPace: a chop cannot be hit long.
+     */
+    static readonly ChopCarry = 1.0;
+
     /** TUNED: degrees of heading a fully held A or D adds to the swing's. */
     static readonly KeyAim = 20;
 
@@ -176,7 +184,7 @@ export class ShotAssist {
         // The power: the arc that lands a RefPace ball with this spin mid-court on the wanted line,
         // its rise kept and its forward speed scaled to the push's pace, so more pace carries further.
         const Way = ShotAssist.Along(Aimed);
-        const Pace = ShotAssist.PaceAtRest + ShotAssist.PacePerPush * ShotAssist.PushAlong(Moving, Way);
+        const Pace = ShotAssist.PaceAtRest + ShotAssist.PacePerPush * (ShotAssist.PushAlong(Moving, Way) + ShotAssist.ChopCarry * Swing.Cut(Moving, Way));
         const Spun = Contact.Bounce(ShotAssist.Square(Incoming, ShotAssist.FaceHeading(Racket)), Racket.Normal, ShotAssist.Brush(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))), ShotAssist.Tacky).Spin;
         const Top = SpinVector.TopRevs(Velocity, Spun), Side = Clamp(SpinVector.SideRevs(Spun), -ShotAssist.MaxSidespin, ShotAssist.MaxSidespin);
         const At = Struck.Position;
@@ -293,7 +301,9 @@ export class ShotAssist {
     private static Brush(Moving: Vec3, Way: Vec3): Vec3 {
         const Across = Way.Cross(Vec3.Up).Normalized();
         const Sideways = Moving.Dot(Across);
-        return Swing.Read(Moving, Way).PlusScaled(Across, Sideways * (ShotAssist.SwipeSpin * ShotAssist.Dwell * ShotAssist.Graze(Moving, Across) - Swing.SideShare));
+        // A chop's cut (Swing.Cut, a pull back) is scaled up to a real racket's as the swipe is: a mouse pulls at 1 to 3 m/s, a chopping racket cuts at 10 and more.
+        return Swing.Read(Moving, Way).PlusScaled(Across, Sideways * (ShotAssist.SwipeSpin * ShotAssist.Dwell * ShotAssist.Graze(Moving, Across) - Swing.SideShare))
+                                       .PlusScaled(Vec3.Up, -Swing.Cut(Moving, Way) * (ShotAssist.SwipeSpin * ShotAssist.Dwell - 1));
     }
 
     /**

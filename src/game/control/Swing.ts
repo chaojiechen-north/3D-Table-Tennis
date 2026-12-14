@@ -25,13 +25,25 @@ export const SideShare = 0.25;
 /** TUNED: the time constant the racket's motion is smoothed over, s. */
 export const Smoothing = 0.025;
 
+/**
+ * The chop (the owner, December 2026: "if the player pulls back the instant he hits the ball then
+ * the ball will be chopped"). A real chop meets the ball with the face held where it is and cuts
+ * down under it, so the ball comes off the face slowly and with backspin, the more the faster the
+ * cut. The mouse moves the racket only across the table, so a pull back toward the player stands
+ * for that cut: the contact meets a racket cutting down, on the same saturating curve as a push,
+ * and not one running away from the ball (which would only send it back toward the player's own end).
+ */
+export function Cut(Moving: Vec3, Facing: Vec3): number {
+    return MostForward * Math.tanh(Math.max(0, -Moving.Dot(Facing)) / MostForward);
+}
+
 /** The swing a contact meets from a racket moving at Moving, for a player facing along Facing (horizontal, unit). */
 export function Read(Moving: Vec3, Facing: Vec3): Vec3 {
     const Right = Facing.Cross(Vec3.Up).Normalized();
     const Forward = Moving.Dot(Facing), Across = Moving.Dot(Right);
-    return Facing.Scale(MostForward * Math.tanh(Forward / MostForward))
+    return Facing.Scale(MostForward * Math.tanh(Math.max(0, Forward) / MostForward))
                  .PlusScaled(Right, Across * SideShare)
-                 .PlusScaled(Vec3.Up, Moving.Y);
+                 .PlusScaled(Vec3.Up, Moving.Y - Cut(Moving, Facing));
 }
 
-export const Swing = { MostForward, SideShare, Smoothing, Read } as const;
+export const Swing = { MostForward, SideShare, Smoothing, Cut, Read } as const;
