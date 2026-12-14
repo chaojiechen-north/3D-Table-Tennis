@@ -4,7 +4,7 @@ import { Collisions } from "../../src/engine/Collisions";
 import { Contact } from "../../src/engine/Contact";
 import { Flight } from "../../src/engine/Flight";
 import { LaunchSolver } from "../../src/engine/LaunchSolver";
-import { RacketSpec, TableSpec } from "../../src/engine/Specs";
+import { NetSpec, RacketSpec, TableSpec } from "../../src/engine/Specs";
 import { SpinVector } from "../../src/engine/SpinVector";
 import { Surface } from "../../src/engine/Surface";
 import { Vec3 } from "../../src/engine/math/Vec3";
@@ -302,4 +302,68 @@ test("APullBackChopsTheBall", () => {
                   + `the 2 m/s chop lands at x ${Signed(Down.X, 2)} z ${Signed(Down.Z, 2)}, the 6 m/s one at z ${Signed(Full.Z, 2)}; `;
     }
     Check(AllRight, Measured);
+});
+
+/** How high the ball's centre is above the net's tape as it flies over the net's line, m; NaN if it never gets there. */
+function OverTheNet(Shot: BallState): number {
+    let Ball = Shot;
+    for (let Steps = 0; Steps < 3 / FixedClock.Step; Steps++) {
+        const Next = Flight.Step(Ball, FixedClock.Step);
+        if (Ball.Position.Z > 0 && Next.Position.Z <= 0) return Ball.Position.Y - NetSpec.Height;
+        if (Next.Position.Y < 0) return NaN;
+        Ball = Next;
+    }
+    return NaN;
+}
+
+/**
+ * The owner (December 2026: "I expected it to go high but it's not", after a coach's chop video):
+ * a chop floats. A chop is struck down under a falling ball with an open face and sails back high
+ * and slow, carried by its backspin, as coaches teach it; a push drives through on a lower line.
+ * For every drill, met behind the end line, a 2 m/s pull's chop crosses the net higher than a
+ * 3 m/s push's drive, at least 20 cm above the tape, and still comes down on the computer's court
+ * ([ITTF] 2.7.1).
+ */
+test("AChopFloatsHighOverTheNet", () => {
+    let Measured = "";
+    let AllRight = true;
+    for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
+        let Ball = Met(Drill);
+        Ball = new BallState(new Vec3(Ball.Position.X, Ball.Position.Y, TableSpec.HalfLength + 0.2), Ball.Velocity, Ball.Spin);
+        const Chop = Struck(Ball, Forward, new Vec3(0, 0, 2)).Shot, Push = Struck(Ball, Forward, new Vec3(0, 0, -3)).Shot;
+        const ChopOver = OverTheNet(Chop), PushOver = OverTheNet(Push);
+        const Down = LaunchSolver.Landing(Chop, FixedClock.Step);
+        const Lands = Down.Z < 0 && Down.Z >= -TableSpec.HalfLength && Math.abs(Down.X) <= TableSpec.HalfWidth;
+        AllRight &&= ChopOver > PushOver && ChopOver >= 0.2 && Lands;
+        Measured += `${Feeder.Drills[Drill].Name}: the chop crosses ${(ChopOver * 100).toFixed(0)} cm over the tape, the push ${(PushOver * 100).toFixed(0)} cm; `
+                  + `the chop lands at z ${Signed(Down.Z, 2)}; `;
+    }
+    Check(AllRight, Measured);
+});
+
+/**
+ * The owner (December 2026): "keep the realistic part of the amount of spins". No swing the mouse
+ * can make, up to the racket's full TrackSpeed (6 m/s) forward, back and across, met mid-blade or
+ * 7 cm off the middle, on every drill or on a toss falling to be served, spins the ball beyond what
+ * players are measured to reach: elite topspin forehands spin 117 +/- 29 rev/s (Kidokoro et al.,
+ * 2022, three high-speed cameras), so none past 146 rev/s, a standard deviation above their mean.
+ */
+test("NoSwingSpinsTheBallBeyondWhatPlayersReach", () => {
+    const Most = 117 + 29;
+    let Worst = 0, Where = "";
+    const Toss = new BallState(new Vec3(0.2, 0.3, 1.5), new Vec3(0, -2.5, 0), Vec3.Zero);
+    const Balls: [string, BallState, boolean][] = Feeder.Drills.map((Each, Drill) => [Each.Name, Met(Drill), false] as [string, BallState, boolean]);
+    Balls.push(["a toss", Toss, true]);
+    for (const [Name, Ball, Serve] of Balls)
+        for (let X = -6; X <= 6; X += 2) for (let Z = -6; Z <= 6; Z += 2) for (const OffCentre of [0, 0.07]) {
+            const Moving = new Vec3(X, 0, Z);
+            const Across = Forward.Cross(Vec3.Up).Normalized();
+            const Racket = new RacketPose(Ball.Position.PlusScaled(Forward, -RacketSpec.BladeThickness).PlusScaled(Across, OffCentre), Forward, 0);
+            const Contacted = Contact.Bounce(Ball, Forward, Swing.Read(Moving, Forward), Surface.Racket);
+            const Shots = new ShotAssist();
+            const Out = Serve ? Shots.Serve(Ball, Contacted, Racket, Moving, 0) : Shots.Shoot(Ball, Contacted, Racket, Moving, 0);
+            const Revs = Out.Spin.Length() / (2 * Math.PI);
+            if (Revs > Worst) { Worst = Revs; Where = `${Name}, swung at ${Moving}, ${(OffCentre * 100).toFixed(0)} cm off the middle`; }
+        }
+    Check(Worst <= Most, `the most spin any swing gives is ${Worst.toFixed(0)} rev/s (${Where}), against ${Most} measured`);
 });

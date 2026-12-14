@@ -480,3 +480,39 @@ test("AChoppingPlayerReturnsWithBackspin", () => {
     Check(Struck >= Points / 2 && Backspun === Struck && Landed > Struck / 2,
           `${Struck} struck over ${Points} points, ${Backspun} with backspin (mean ${F(Spin / Math.max(1, Backspun), 0)} rev/s), ${Landed} landed on the computer's court`);
 });
+
+/**
+ * The owner (December 2026): chops were "too hard to do"; "increase the touch times by 2x". A pull
+ * back is remembered for CursorFollower.ChopMemory, twice the time the swing is read over, so a
+ * flick that has just ended still chops. A partner standing in for the player flicks its aim back
+ * 10 cm at 3 m/s, starting when the ball is still 10 cm short of its racket, then holds still,
+ * against the computer over every drill: at least two in three of the balls it strikes toward the
+ * far end leave chopped (Shot.Cut of 0.75 m/s or more, the training's LeastChop) and with backspin
+ * (SpinVector.TopRevs < 0). With no memory, 36 of 78 did (46%).
+ */
+test("AFlickJustBeforeTheBallStillChops", () => {
+    const Hand = new CursorFollower(ReachEnvelope.Neutral);
+    const Game = new Rally(Hand);
+    const Lead = 0.10, Flick = 0.10, FlickSpeed = 3.0, Feeds = 30;
+    let Points = 0, Struck = 0, Chopped = 0;
+    let Seen: Point | null = null;
+    let AimZ = Waiting, AimX = 0, Flicking = false;
+    Game.FeedNow();
+    for (let Step = 0; Step < FixedClock.StepsPerSecond * 400 && Points < Feeds; Step++) {
+        const Ball = Game.View().Ball;
+        const At = Ball.Position;
+        const Coming = Ball.Velocity.Z > 0 && At.Z > -0.2;
+        if (!Coming) { AimZ = Waiting; Flicking = false; }
+        else if (Flicking || At.Z > Hand.Pose().Centre.Z - Lead) { Flicking = true; AimZ = Math.min(Waiting + Flick, AimZ + FlickSpeed * FixedClock.Step); }
+        if (!Flicking) AimX = At.X;
+        Hand.AimAt(new Vec3(AimX, 0, AimZ));
+        Game.Step();
+        const After = Game.View().Ball;
+        if (Game.LastStep().Racket === Rally.PlayerRacket && After.Velocity.Z < 0) {
+            Struck++;
+            if ((Game.LastShot()?.Cut ?? 0) >= 0.75 && SpinVector.TopRevs(After.Velocity, After.Spin) < 0) Chopped++;
+        }
+        if (Game.LastPoint() !== Seen) { Seen = Game.LastPoint(); Points++; }
+    }
+    Check(Struck >= Points / 2 && Chopped >= 2 / 3 * Struck, `${Struck} struck over ${Points} points, ${Chopped} of them chopped`);
+});

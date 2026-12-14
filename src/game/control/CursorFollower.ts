@@ -69,6 +69,19 @@ export class CursorFollower {
     /** The racket's velocity, smoothed over Swing.Smoothing, m/s. */
     private MovingNow: Vec3 = Vec3.Zero;
 
+    /**
+     * TUNED (the owner, December 2026: chops "too hard to do", "increase the touch times by 2x"):
+     * how long a pull back is remembered, s, twice the time the swing itself is read over
+     * (Swing.Smoothing). A chop's pull must otherwise be under way at the very moment the ball is
+     * met, and a pull begun a few centimetres early carries the racket away from it; remembered, a
+     * flick back that has just ended still chops the ball that then meets the racket.
+     */
+    static readonly ChopMemory = 2 * Swing.Smoothing;
+
+    /** The strongest pull back of the last ChopMemory, m/s (toward the player, along the way they face), and how long ago it was. */
+    private Pulled = 0;
+    private PulledAge = 0;
+
     /** The aim help's face and how far the untouched face turns to it; null when it is not helping. */
     private Aimed: Vec3 | null = null;
     private AimStrength = 0;
@@ -181,6 +194,9 @@ export class CursorFollower {
         const Was = this.Centre;
         this.Centre = new Vec3(Across.X, Height, Across.Z);
         if (Seconds > 0) this.MovingNow = Vec3.Lerp(this.MovingNow, this.Centre.Minus(Was).Scale(1 / Seconds), 1 - Math.exp(-Seconds / Swing.Smoothing));
+        const Pull = Math.max(0, -this.MovingNow.Dot(this.Facing));
+        if (Pull >= this.Pulled || this.PulledAge >= CursorFollower.ChopMemory) { this.Pulled = Pull; this.PulledAge = 0; }
+        else this.PulledAge += Seconds;
         const Right = this.Facing.Cross(Vec3.Up).Normalized();
         const Base = this.Aimed === null ? this.Facing : Vec3.Lerp(this.Facing, this.Aimed, this.AimStrength).Normalized();
         const Desired = Base.PlusScaled(Right, this.RightTiltNow * CursorFollower.FaceTilt)
@@ -212,6 +228,17 @@ export class CursorFollower {
     /** The racket's velocity as smoothed for its swing, m/s, unread. */
     Moving(): Vec3 { return this.MovingNow; }
 
-    /** The velocity a ball meets on this racket: its smoothed motion, read as a stroke by Swing. */
-    SwingVelocity(): Vec3 { return Swing.Read(this.MovingNow, this.Facing); }
+    /**
+     * The racket's motion as a stroke: its smoothed velocity, but while it is not pushing forward,
+     * pulled back as hard as it was in the last ChopMemory, so a chop's flick that has just ended
+     * still cuts the ball (ShotAssist and Swing read the pull as the chop's cut).
+     */
+    Stroke(): Vec3 {
+        const Forward = this.MovingNow.Dot(this.Facing);
+        if (Forward > 0 || this.Pulled <= -Forward) return this.MovingNow;
+        return this.MovingNow.PlusScaled(this.Facing, -this.Pulled - Forward);
+    }
+
+    /** The velocity a ball meets on this racket: its stroke, read by Swing. */
+    SwingVelocity(): Vec3 { return Swing.Read(this.Stroke(), this.Facing); }
 }

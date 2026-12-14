@@ -374,8 +374,8 @@ export class Rally {
         if (this.Shots !== null && Result.Racket === Rally.PlayerRacket) {
             // The player's stroke is read by ShotAssist; their service by its Serve, its first bounce then held on their own court.
             const Struck = Tossed === "Near"
-                ? ServeAssist.Correct(this.Shots.Serve(this.Ball, Result.Ball, PlayerTo, this.Player.Moving(), this.Player.RightTilt()), "Near", Seconds)
-                : this.Shots.Shoot(this.Ball, Result.Ball, PlayerTo, this.Player.Moving(), this.Player.RightTilt());
+                ? ServeAssist.Correct(this.Shots.Serve(this.Ball, Result.Ball, PlayerTo, this.Player.Stroke(), this.Player.RightTilt()), "Near", Seconds)
+                : this.Shots.Shoot(this.Ball, Result.Ball, PlayerTo, this.Player.Stroke(), this.Player.RightTilt());
             Result = { ...Result, Ball: Struck };
         }
         // The computer's service: as its toss falls back to the height it left the hand at, its racket

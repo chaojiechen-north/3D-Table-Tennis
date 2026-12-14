@@ -38,11 +38,11 @@ Then open the address it prints (usually http://localhost:5173).
 
 The camera is where you stand, behind your end of the table. Move the mouse to move your paddle around your end, and swing it through the ball to hit it.
 
-- **Direction.** Swipe the paddle through the ball the way you want it to go: it heads that way. Tilting the face with `A` or `D` turns it further right or left. Aim too wide and it goes out.
+- **Direction.** Swipe the paddle through the ball the way you want it to go: it heads that way. Tilting the face with `A` or `D` turns it a little further right or left (up to 18°): the mouse decides most of it. Aim too wide and it goes out.
 - **Power.** Push the paddle forward through the ball. A gentle push drops short or into the net, an ordinary one lands mid-court, a harder one lands deep and fast, and too hard a one flies past the end.
 - **Spin.** A sideways swipe also spins the ball, as much as a real serve (about 40 rev/s for a firm swipe, up to 80), and you can watch it curve off the line you swiped, back toward the middle of the table. The more your swipe crosses the paddle's face instead of pushing into it, the more spin it gives, as a thin brush does. When a sidespun ball bounces, it snaps further the way it was curving.
 - **Height.** Once the ball has bounced on your side, your paddle rises to its height by itself.
-- **Chop.** Pull the mouse back toward you just as the paddle meets the ball: it cuts under the ball and sends it back with heavy backspin (about 45 rev/s for a firm pull), floating deep. The harder the pull, the more backspin and the deeper it lands, but a chop never goes long. Pull too soon and the paddle runs away from a slow ball.
+- **Chop.** Pull the mouse back toward you just as the paddle meets the ball: it cuts under the ball and sends it back with heavy backspin (about 45 rev/s for a firm pull), floating high over the net (about 35 cm above it) and landing deep. The harder the pull, the more backspin and the higher and deeper it floats, but a chop never goes long. A quick flick back that ends a moment before the ball arrives still counts; pull back much earlier and the paddle runs away from a slow ball.
 - **Serving.** When it's your serve, double-click to toss the ball, then push through it as it falls.
 
 A ball met near the edge of the paddle follows your aim less than one met in the middle. The display on the left shows the score, who won the last point and why, the spin on the ball, and the paddle's tilt.
