@@ -73,7 +73,7 @@ export class Rally {
      * be before a pull back cuts down at it (CursorFollower.Cutting) rather than steps back: about
      * the last tenth of a second of an ordinary return's approach.
      */
-    static readonly CutReach = 0.4;
+    static readonly CutReach = 0.6;
 
     /** Beyond these the ball has left the hall, m. */
     private static readonly FarX = 4;
