@@ -243,3 +243,33 @@ test("AThinnerBrushSpinsTheBallMore", () => {
     }
     Check(AllRight, Measured);
 });
+
+/**
+ * The owner's ask (December 2026): "the sudden snap of the ball when it hits the table". For every
+ * drill, a ball swiped sideways at 0.6 m/s (each way) under a 2 m/s push curves in the air and, when
+ * it bounces on the computer's court, snaps further the same way: the bounce adds at least
+ * 0.2 m/s of sideways speed in the direction the Magnus force (w x v) was already bending it.
+ * A plain push gets no snap (under 0.05 m/s).
+ */
+test("ASidespunBallSnapsTheWayItCurvesOffTheTable", () => {
+    let Measured = "";
+    let AllRight = true;
+    const Snap = (Ball: BallState, Across: number) => {
+        let Flying = Struck(Ball, Forward, new Vec3(Across, 0, -2)).Shot;
+        const Curve = Flying.Spin.Cross(Flying.Velocity).X;
+        for (let Steps = 0; Steps < 2 / FixedClock.Step; Steps++) {
+            const Next = Collisions.Resolve(Flying, Flight.Step(Flying, FixedClock.Step), FixedClock.Step, []);
+            if (Next.Table) return { Kick: Next.Ball.Velocity.X - Flying.Velocity.X, Curve, Landed: Flying.Position.Z < 0 };
+            Flying = Next.Ball;
+        }
+        return { Kick: NaN, Curve, Landed: false };
+    };
+    for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
+        const Ball = Met(Drill);
+        const Left = Snap(Ball, -0.6), Right = Snap(Ball, 0.6), Plain = Snap(Ball, 0);
+        AllRight &&= [Left, Right].every(Each => Each.Landed && Math.sign(Each.Kick) === Math.sign(Each.Curve) && Math.abs(Each.Kick) >= 0.2)
+                  && Plain.Landed && Math.abs(Plain.Kick) < 0.05;
+        Measured += `${Feeder.Drills[Drill].Name}: swiped left kicks ${Signed(Left.Kick, 2)} m/s (curving ${Left.Curve < 0 ? "-x" : "+x"}), right ${Signed(Right.Kick, 2)} (curving ${Right.Curve < 0 ? "-x" : "+x"}), plain ${Signed(Plain.Kick, 2)}; `;
+    }
+    Check(AllRight, Measured);
+});

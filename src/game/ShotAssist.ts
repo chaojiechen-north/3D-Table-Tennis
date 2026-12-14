@@ -96,6 +96,31 @@ export class ShotAssist {
     static readonly GrazeBoost = 0.6;
 
     /**
+     * TUNED (the owner, December 2026: "increase the contact time for the spins"): how much longer
+     * the player's rubber holds a brushed ball, as a multiple of the brush it turns into spin. The
+     * contact already grips throughout (its friction limit is never reached), so a longer dwell is
+     * more of the swipe carried into the ball: a firm 2 m/s swipe then spins it about 50 rev/s.
+     */
+    static readonly Dwell = 1.3;
+
+    /**
+     * TUNED (the owner, December 2026: "the sudden snap of the ball when it hits the table"): the
+     * share of a stroke's sidespin whose axis lies back along the ball's flight (corkscrew), as a
+     * real brushed sidespin's axis is tilted. About the flight line it bends nothing in the air,
+     * but at the bounce its bottom slides across the table and the ball kicks sideways, the way it
+     * already curves. About 0.5 tilts the axis some 27 degrees.
+     */
+    static readonly Corkscrew = 0.5;
+
+    /**
+     * The player's rubber as their brush is read for spin: Surface.Racket, but with a longer dwell
+     * its tack keeps gripping a ball the swipe barely presses into it. TUNED: friction 2.0 for the
+     * racket's 1.20, so a thin brush is not cut off by sliding before the Dwell's spin is reached
+     * and still spins more than a thick one (AThinnerBrushSpinsTheBallMore).
+     */
+    private static readonly Tacky = new Surface(Surface.Racket.Restitution, 2.0, Surface.Racket.SpringBack, Surface.Racket.SpringBackFade, Surface.Racket.DrillDamping);
+
+    /**
      * The most sidespin (and, on a serve, topspin) a swipe puts on the ball, rev/s: about the most
      * measured on elite junior serves, 83 rev/s (Yoshida et al.).
      */
@@ -152,7 +177,7 @@ export class ShotAssist {
         // its rise kept and its forward speed scaled to the push's pace, so more pace carries further.
         const Way = ShotAssist.Along(Aimed);
         const Pace = ShotAssist.PaceAtRest + ShotAssist.PacePerPush * ShotAssist.PushAlong(Moving, Way);
-        const Spun = Contact.Bounce(ShotAssist.Square(Incoming, ShotAssist.FaceHeading(Racket)), Racket.Normal, ShotAssist.Brush(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))), Surface.Racket).Spin;
+        const Spun = Contact.Bounce(ShotAssist.Square(Incoming, ShotAssist.FaceHeading(Racket)), Racket.Normal, ShotAssist.Brush(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))), ShotAssist.Tacky).Spin;
         const Top = SpinVector.TopRevs(Velocity, Spun), Side = Clamp(SpinVector.SideRevs(Spun), -ShotAssist.MaxSidespin, ShotAssist.MaxSidespin);
         const At = Struck.Position;
         const Depth = -ShotAssist.RefDepthFrac * TableSpec.HalfLength;
@@ -160,7 +185,7 @@ export class ShotAssist {
         const Arc = ShotAssist.Arc(At, LaunchSolver.AtTarget(At, Target, ShotAssist.RefPace, Top, Side, ShotAssist.TrialStep).Velocity, Target, Top, Side);
         const Planned = new Vec3(Arc.X, 0, Arc.Z).Scale(Pace / ShotAssist.RefPace).PlusScaled(Vec3.Up, Arc.Y);
         const Powered = new BallState(At, Vec3.Lerp(Velocity, Planned, Steer),
-                                      Vec3.Lerp(Struck.Spin, SpinVector.Of(Planned, Top, Side), Steer));
+                                      Vec3.Lerp(Struck.Spin, ShotAssist.SpinOf(Planned, Top, Side), Steer));
 
         // Turned onto the wanted line and left there: its sidespin bends it off the line, as it should be seen to.
         const Result = ShotAssist.Turned(Powered, Wanted - ShotAssist.Heading(Powered.Velocity));
@@ -186,13 +211,13 @@ export class ShotAssist {
         const Wanted = Aimed;
         const Way = ShotAssist.Along(Aimed);
         const Pace = ShotAssist.ServePaceAtRest + ShotAssist.ServePacePerPush * ShotAssist.PushAlong(Moving, Way);
-        const Spun = Contact.Bounce(ShotAssist.Square(Incoming, ShotAssist.FaceHeading(Racket)), Racket.Normal, ShotAssist.Brush(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))), Surface.Racket).Spin;
+        const Spun = Contact.Bounce(ShotAssist.Square(Incoming, ShotAssist.FaceHeading(Racket)), Racket.Normal, ShotAssist.Brush(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))), ShotAssist.Tacky).Spin;
         // A falling ball caught on the blade's rim is brushed to a spin no swing gives; a serve's spin is held to the swipe's most.
         const Top = Clamp(SpinVector.TopRevs(Velocity, Spun), -ShotAssist.MaxSidespin, ShotAssist.MaxSidespin);
         const Side = Clamp(SpinVector.SideRevs(Spun), -ShotAssist.MaxSidespin, ShotAssist.MaxSidespin);
         const Planned = ShotAssist.Ahead.Scale(Pace).PlusScaled(Vec3.Up, Velocity.Y);
         const Powered = new BallState(Struck.Position, Vec3.Lerp(new Vec3(0, Velocity.Y, -Math.hypot(Velocity.X, Velocity.Z)), Planned, Steer),
-                                      Vec3.Lerp(ShotAssist.Turned(Struck, -Physical).Spin, SpinVector.Of(Planned, Top, Side), Steer));
+                                      Vec3.Lerp(ShotAssist.Turned(Struck, -Physical).Spin, ShotAssist.SpinOf(Planned, Top, Side), Steer));
         const Result = ShotAssist.Turned(Powered, Wanted);
         this.LastShot = { AimedDegrees: Wanted, PhysicalDegrees: Physical, Pace: Result.Velocity.Length(), Clean };
         return Result;
@@ -268,7 +293,7 @@ export class ShotAssist {
     private static Brush(Moving: Vec3, Way: Vec3): Vec3 {
         const Across = Way.Cross(Vec3.Up).Normalized();
         const Sideways = Moving.Dot(Across);
-        return Swing.Read(Moving, Way).PlusScaled(Across, Sideways * (ShotAssist.SwipeSpin * ShotAssist.Graze(Moving, Across) - Swing.SideShare));
+        return Swing.Read(Moving, Way).PlusScaled(Across, Sideways * (ShotAssist.SwipeSpin * ShotAssist.Dwell * ShotAssist.Graze(Moving, Across) - Swing.SideShare));
     }
 
     /**
@@ -293,6 +318,17 @@ export class ShotAssist {
         const V = Incoming.Velocity;
         if (Math.hypot(V.X, V.Z) < 1e-9) return Incoming;
         return ShotAssist.Turned(Incoming, Aimed - ShotAssist.Heading(new Vec3(-V.X, 0, -V.Z)));
+    }
+
+    /**
+     * The spin of a ball leaving along Heading with Top and Side rev/s (SpinVector.Of), plus the
+     * Corkscrew share of Side about the line back along its flight, so it kicks on the bounce the
+     * way it curves.
+     */
+    private static SpinOf(Heading: Vec3, Top: number, Side: number): Vec3 {
+        const Back = new Vec3(-Heading.X, 0, -Heading.Z).Normalized();
+        const Spin = SpinVector.Of(Heading, Top, Side);
+        return Back.IsFinite() ? Spin.PlusScaled(Back, ShotAssist.Corkscrew * Side * 2 * Math.PI) : Spin;
     }
 
     /**
