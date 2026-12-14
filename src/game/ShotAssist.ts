@@ -76,8 +76,12 @@ export class ShotAssist {
      */
     static readonly ChopCarry = 2.0;
 
-    /** TUNED: degrees of heading a fully held A or D adds to the swing's. */
-    static readonly KeyAim = 20;
+    /**
+     * TUNED: degrees of heading a fully held A or D adds to the swing's. The owner (December 2026):
+     * the mouse should weigh more than the face's tilt in where the ball goes, "lower the tilt
+     * impact on ball direction by like .1": a tenth off the earlier 20.
+     */
+    static readonly KeyAim = 18;
 
     /**
      * TUNED: the least forward push the swing's heading is read against, m/s. The shot heads the

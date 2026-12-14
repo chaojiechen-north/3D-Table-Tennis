@@ -76,7 +76,7 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
   - `Feeder` cycles its five `Drills`, each solved once by `LaunchSolver` (lazily, on first use).
   - `ShotAssist`: the **swing decides the direction**, always (owner, Dec 2026, after a serve swung
     left flew right): `AimOf` = the racket's travel heading, atan(sideways / max(|forward|, `LeastPush`)),
-    plus `KeyAim` (20°) × the tapped A/D tilt, within `MostAim`; never blended with the face or the contact. The
+    plus `KeyAim` (18°) × the tapped A/D tilt, within `MostAim`; never blended with the face or the contact. The
     camera counts only through how the mouse moves the racket, so from a corner view a swing up the
     screen goes corner to corner. Power: pace = `PaceAtRest` + `PacePerPush` × `PushAlong` (halfway
     between the swing's speed along its heading and its forward part, "lower it a bit, like in the
