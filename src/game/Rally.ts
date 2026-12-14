@@ -160,7 +160,7 @@ export class Rally {
     private static readonly ExpectedPush = 1.6;
 
     private readonly Seats: readonly Seat[];
-    private readonly Feed = new Feeder();
+    private Feed = new Feeder();
     private readonly Umpire: Referee;
     private readonly Board = new Scoreboard();
 
@@ -257,6 +257,12 @@ export class Rally {
      * Networked, the host's setting is the match's.
      */
     SetServing(On: boolean): void { this.ServingOn = On; }
+
+    /**
+     * Feeds only drill Only (an index into Feeder.Drills) from now on, or every drill in turn
+     * (null): the tutorial's returns are all the plain warm-up ball.
+     */
+    SetFeeds(Only: number | null): void { this.Feed = new Feeder(Only); }
 
     /** Whether points start with a service. */
     Serving(): boolean { return this.ServingOn; }

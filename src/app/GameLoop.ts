@@ -1,3 +1,4 @@
+import { Vec3 } from "../engine/math/Vec3";
 import { FixedClock } from "../game/FixedClock";
 import { Rally } from "../game/Rally";
 import { RallyView } from "../game/RallyView";
@@ -38,6 +39,12 @@ export class GameLoop {
     private Hits = 0;
     private OnFrame: () => void = () => {};
 
+    /** Where the ball first landed on the far court since the player's last hit; null before it has. */
+    private FarLanding: Vec3 | null = null;
+
+    /** The tutorial holds the rally still while it shows a lesson, without calling it a pause. */
+    private Held = false;
+
     private Before: RallyView;
     private After: RallyView;
     private LastFrame = -1;
@@ -62,7 +69,7 @@ export class GameLoop {
     /** One frame at Now, ms. */
     Handle(Now: number): void {
         const RealSeconds = this.LastFrame < 0 ? 0 : (Now - this.LastFrame) / 1000;
-        const Seconds = this.Paused ? 0 : RealSeconds * this.GameSpeed;
+        const Seconds = this.Paused || this.Held ? 0 : RealSeconds * this.GameSpeed;
         this.LastFrame = Now;
         // The follow camera eases on real time, so it stays crisp in slow motion.
         this.Rig.Follow(RealSeconds, this.After.Ball.Position, this.After.Ball.Velocity);
@@ -82,12 +89,16 @@ export class GameLoop {
             this.After = this.Game.View();
             this.World.RecordBall(this.After.Ball, FixedClock.Step);
             this.MarkContacts();
-            if (this.Game.LastStep().Racket === Rally.PlayerRacket) this.Hits++;
+            const Struck = this.Game.LastStep();
+            if (Struck.Racket === Rally.PlayerRacket) { this.Hits++; this.FarLanding = null; }
+            else if (Struck.Table && Struck.Ball.Position.Z < 0 && this.FarLanding === null) this.FarLanding = Struck.Ball.Position;
         }
         this.Draw(RallyView.Between(this.Before, this.After, this.Clock.Alpha()));
         this.OnFrame();
         // After drawing, so a mark riding on a racket follows where it was just drawn.
         this.World.Advance(Seconds);
+        // The tutorial's demonstration keeps the game's pace even while the rally is held for it.
+        this.World.Ghost.Advance(this.Paused ? 0 : RealSeconds * this.GameSpeed);
         this.Render();
     }
 
@@ -96,6 +107,12 @@ export class GameLoop {
 
     /** How many times the player has struck the ball, every rally counted. */
     PlayerHits(): number { return this.Hits; }
+
+    /** Where the ball first landed on the far court since the player's last hit; null if it hasn't. */
+    FarLandingSinceHit(): Vec3 | null { return this.FarLanding; }
+
+    /** Holds the rally still (true) or lets it run: the tutorial, while it shows a lesson. */
+    SetHeld(On: boolean): void { this.Held = On; }
 
     /** Told once a frame, after drawing: the tutorial checks what the player has done. */
     SetOnFrame(Listener: () => void): void { this.OnFrame = Listener; }

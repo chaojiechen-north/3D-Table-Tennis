@@ -145,6 +145,28 @@ test("EachServiceFaultIsExplainedWithWhatToTry", () => {
     Check(AllRight, Measured);
 });
 
+/** The aiming lesson counts a landing in the target zone, and says which way to swipe for one outside it. */
+test("AimingCountsOnlyALandingInTheZone", () => {
+    const Won = new Point("Near", "2.10.1.2: {Far} did not return the ball before it touched the floor");
+    const Right = Tutorial.Zones[0];
+    expect(Tutorial.Judge("Aiming", Won, new Vec3(0.4, 0, -0.8), Right)).toBeNull();
+    expect(Tutorial.Judge("Aiming", Won, new Vec3(-0.3, 0, -0.8), Right)).toContain("more to the right");
+    expect(Tutorial.Judge("Aiming", Won, new Vec3(0.4, 0, -0.8), Tutorial.Zones[1])).toContain("more to the left");
+    expect(Tutorial.Judge("Returns", Won, new Vec3(-0.3, 0, -0.8), null)).toBeNull();
+    expect(Tutorial.Judge("Serving", Won, null, null)).toBeNull();
+});
+
+test("EachMissedReturnIsExplainedWithWhatToTry", () => {
+    const Cases: [Point, string][] = [
+        [new Point("Far", "2.10.1.2: {Near} did not return the ball before it touched the floor"), "Missed it"],
+        [new Point("Far", "2.10.1.2: the ball bounced twice on {Near}'s court"), "Missed it"],
+        [new Point("Far", "2.7.1: {Near}'s return touched their own court"), "harder"],
+        [new Point("Far", "2.10.1.3: {Near}'s stroke missed the court; it touched the floor"), "softer"],
+        [new Point("Far", "2.10.1.5: {Near} obstructed the ball over their own court"), "bounce"],
+    ];
+    for (const [Called, Expected] of Cases) expect(Tutorial.CoachReturn(Called), Called.Template).toContain(Expected);
+});
+
 // ---- The camera and the cursor: what the Java edition's Xform and CursorRay tests guarded, in a frame that needs no flip.
 
 /** The player view stands behind the near end and looks down the table; the side views stand where their names say. */

@@ -6,6 +6,7 @@ import { PlayerGrip } from "../../game/control/PlayerGrip";
 import { RacketPose } from "../../game/control/RacketPose";
 import * as ArenaView from "./ArenaView";
 import { BallView } from "./BallView";
+import { GhostDemo } from "./GhostDemo";
 import { Impacts } from "./Impacts";
 import { RacketView } from "./RacketView";
 
@@ -30,8 +31,11 @@ export class TableScene {
     private readonly Ball = new BallView();
     private readonly Contacts = new Impacts();
 
+    /** The tutorial's demonstration: a see-through paddle and ball, and the aiming target. */
+    readonly Ghost = new GhostDemo();
+
     constructor() {
-        this.Root.add(ArenaView.Build(), this.Ball.Root, this.Contacts.Root);
+        this.Root.add(ArenaView.Build(), this.Ball.Root, this.Contacts.Root, this.Ghost.Root);
         const EndZ = TableSpec.HalfLength + TableScene.RacketBehindEnd;
         const Ready = new Vec3(TableScene.RacketOffCentre, TableScene.RacketHeight, EndZ);
         this.PoseRacket(0, Ready, new Vec3(0, 0, -1), PlayerGrip.Lean(Ready, Vec3.Zero, new Vec3(0, 0, -1)));
