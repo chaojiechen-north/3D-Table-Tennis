@@ -159,7 +159,7 @@ const Guide = new Tutorial(Keys, {
     Begin: Kind => {
         // The training partner never returns the ball, so each attempt ends on its own landing.
         const Lesson = Configured(new Rally(Hand, new Bystander()));
-        if (Kind === "Returns" || Kind === "Aiming") {
+        if (Kind === "Returns" || Kind === "Aiming" || Kind === "Chopping") {
             Lesson.SetServing(false);
             Lesson.SetFeeds(0);   // only the plain warm-up ball
         } else {
@@ -183,7 +183,8 @@ Hud.SetOnTutorial(() => { if (!Loop.Online()) Guide.Open(); });
 Loop.SetOnFrame(() => {
     Pointer.Update();
     if (!Guide.IsOpen()) return;
-    Guide.Watch({ RacketX: Hand.Pose().Centre.X, LastPoint: Loop.Current().LastPoint(), FarLanding: Loop.FarLandingSinceHit() });
+    Guide.Watch({ RacketX: Hand.Pose().Centre.X, LastPoint: Loop.Current().LastPoint(), FarLanding: Loop.FarLandingSinceHit(),
+                  LastCut: Loop.Current().LastShot()?.Cut ?? 0 });
 });
 const TutorialOption = Options.get("tutorial");
 if (TutorialOption === "" || (TutorialOption !== "off" && Aim === null && HeldBall === null && Guide.FirstTime())) Guide.Open();

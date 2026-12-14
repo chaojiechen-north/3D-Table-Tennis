@@ -156,6 +156,22 @@ test("AimingCountsOnlyALandingInTheZone", () => {
     expect(Tutorial.Judge("Serving", Won, null, null)).toBeNull();
 });
 
+/**
+ * The chopping lesson (owner, Dec 2026: "make sure to add it to tutorial") counts only a return
+ * that landed and was chopped (the racket pulled back as it met the ball, Tutorial.LeastChop or
+ * more), and says what to change: pull back for a push, pull harder for a chop that fell short.
+ */
+test("ChoppingCountsOnlyALandedChop", () => {
+    const Won = new Point("Near", "2.10.1.2: {Far} did not return the ball before it touched the floor");
+    const Short = new Point("Far", "2.7.1: {Near}'s return touched their own court");
+    const Landing = new Vec3(0, 0, -0.5), Chop = Tutorial.LeastChop + 0.5;
+    expect(Tutorial.Judge("Chopping", Won, Landing, null, Chop)).toBeNull();
+    expect(Tutorial.Judge("Chopping", Won, Landing, null, 0)).toContain("pull the mouse back");
+    expect(Tutorial.Judge("Chopping", Short, null, null, Chop)).toContain("Pull back a little harder");
+    expect(Tutorial.Judge("Chopping", Short, null, null, 0)).toContain("pull the mouse back");
+    expect(Tutorial.Lessons.map(Each => Each.Kind)).toContain("Chopping");
+});
+
 test("EachMissedReturnIsExplainedWithWhatToTry", () => {
     const Cases: [Point, string][] = [
         [new Point("Far", "2.10.1.2: {Near} did not return the ball before it touched the floor"), "Missed it"],
