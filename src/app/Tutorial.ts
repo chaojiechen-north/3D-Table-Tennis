@@ -126,8 +126,11 @@ export class Tutorial {
         const IntroRow = Tutorial.Make("div", "training-row");
         IntroRow.append(Tutorial.Button("SKIP TRAINING", () => this.Close(), "training-quiet"), Tutorial.Button("START", () => this.Play()));
         IntroCard.append(this.IntroStep, this.IntroTitle, this.IntroLine, this.IntroHow,
-                         Tutorial.Make("div", "training-watch", "Watch the see-through paddle: that's the right way to do it."), IntroRow);
+                         Tutorial.Make("div", "training-watch", "Watch the see-through paddle: that's the right way to do it."), IntroRow,
+                         Tutorial.Make("div", "training-click", "Click anywhere to start"));
         this.Intro.append(IntroCard);
+        // A click anywhere on the lesson's card starts it (owner, Dec 2026); its buttons keep their own clicks.
+        this.Intro.addEventListener("click", () => this.Play());
 
         const BarRow = Tutorial.Make("div", "training-row");
         BarRow.append(Tutorial.Button("SHOW ME", () => this.ShowLesson(), "training-quiet"), Tutorial.Button("SKIP TRAINING", () => this.Close(), "training-quiet"));
@@ -269,6 +272,7 @@ export class Tutorial {
 
     /** START: the court is the player's, with the goal bar. */
     private Play(): void {
+        if (this.Intro.hidden) return;
         this.Intro.hidden = true;
         this.Hooks.Demo(null);
         this.Hooks.Hold(false);
@@ -356,7 +360,7 @@ export class Tutorial {
         Made.type = "button";
         Made.tabIndex = -1;   // keys belong to the game, never to a focused button
         Made.textContent = Title;
-        Made.addEventListener("click", Event => { Action(); (Event.currentTarget as HTMLElement).blur(); });
+        Made.addEventListener("click", Event => { Event.stopPropagation(); Action(); (Event.currentTarget as HTMLElement).blur(); });
         return Made;
     }
 

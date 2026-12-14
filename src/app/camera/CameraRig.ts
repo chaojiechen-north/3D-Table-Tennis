@@ -9,31 +9,36 @@ export const ViewNames = ["player", "courtside", "overhead", "reverse", "left", 
 export type ViewName = typeof ViewNames[number];
 
 /**
- * An orbiting camera about a pivot. It starts behind the near end; left drag orbits and scroll
- * zooms. From the player's view it follows the rally, as the earlier version's rally-cam did. It
+ * An orbiting camera about a pivot. It starts behind the near end, high and looking down the
+ * table, and stays there: left drag orbits, scroll zooms, and R (Reset) brings it back. The
+ * follow camera is off unless F turns it on; then it follows the rally, as the earlier version's rally-cam did. It
  * never chases the ball. Instead it cuts between two poses by which way the ball is going: wide
  * while the ball comes toward the player, so it can be read early, and closer and lower once it
  * heads away. It also pans a little to keep the ball and the far half in line. Any manual camera
- * input, or another view, leaves the follow; the player view (Reset) and F bring it back.
+ * input, or another view, leaves the follow; F brings it back.
  *
  * Yaw is in degrees, positive swinging the camera round to the player's left (the Java edition's
  * sign, kept so its views carry over); pitch raises it.
  */
 export class CameraRig {
-    /** Behind the player: yaw and pitch in degrees, distance and pivot height in metres. */
+    /**
+     * Behind the player: yaw and pitch in degrees, distance and pivot height in metres. The owner's
+     * default (Dec 2026, "that's what players like to use"): fitted to their screenshot from the
+     * table's corners and the net's ends, within 5 px; it was pitch 20 at 4.5 m.
+     */
     private static readonly StartYaw = 0;
-    private static readonly StartPitch = 20;
-    private static readonly StartDistance = 4.5;
+    private static readonly StartPitch = 33;
+    private static readonly StartDistance = 5.15;
     private static readonly StartHeight = -0.24;
 
     /**
      * TUNED: the follow's pose while the ball heads away, pitch in degrees and distance in metres:
      * closer and lower than the player view, as the earlier rally-cam closed in after the player's
-     * shot. Not so close that the near part of the racket's reach leaves the screen, since the
-     * cursor aims through this camera.
+     * shot (15 degrees and 4.0 m against the old 20 and 4.5, scaled to the new view). Not so close
+     * that the near part of the racket's reach leaves the screen, since the cursor aims through this camera.
      */
-    private static readonly AwayPitch = 15;
-    private static readonly AwayDistance = 4.0;
+    private static readonly AwayPitch = 25;
+    private static readonly AwayDistance = 4.6;
 
     /** (Earlier version) the cut's time constant, s: it reads as a cut, not a drift, without snapping the table sideways. */
     private static readonly CutTau = 0.12;
@@ -69,8 +74,8 @@ export class CameraRig {
     private Pitch = CameraRig.StartPitch;
     private Distance = CameraRig.StartDistance;
 
-    /** Following the rally; and whether the ball was last read as coming toward the player. */
-    private Following = true;
+    /** Following the rally (off by default, owner Dec 2026); and whether the ball was last read as coming toward the player. */
+    private Following = false;
     private Coming = true;
 
     constructor() { this.Pose(); }
@@ -81,20 +86,20 @@ export class CameraRig {
     /** The way the camera looks. */
     Looking(): Vec3 { return this.Pivot.Minus(this.Eye()).Normalized(); }
 
-    /** The player view, following the rally. */
+    /** The player view (R, 1): back to the default position. The follow stays as it was. */
     Reset(): void {
         this.SetView(CameraRig.StartYaw, CameraRig.StartPitch, CameraRig.StartDistance);
-        this.Following = true;
     }
 
     IsFollowing(): boolean { return this.Following; }
 
     SetFollowing(On: boolean): void { this.Following = On; }
 
-    /** F: the follow on or off; turned on, it takes over from wherever the camera is. */
+    /** F: the follow on or off; turned on, it starts from the player view. */
     ToggleFollow(): void {
-        if (this.Following) this.Following = false;
-        else this.Reset();
+        if (this.Following) { this.Following = false; return; }
+        this.Reset();
+        this.Following = true;
     }
 
     /**
@@ -119,7 +124,7 @@ export class CameraRig {
 
     /** Shared by keyboard, buttons and the URL, so every view is reproducible. */
     View(Name: string): void {
-        this.Following = false;
+        if (Name !== "player") this.Following = false;
         switch (Name) {
             case "courtside": this.SetView(-29, 22, 5.2); break;
             case "overhead": this.SetView(0, 72, 6.4); break;

@@ -73,9 +73,9 @@ Scroll wheel | Zoom
 
 These are the default keys. **CONTROL SETTINGS**, in the bottom right corner, lets you change any of them (click a key, then press the new one; the camera views stay on `1` to `8`), along with how the face keys tilt the paddle. Your keys and settings are kept in your browser.
 
-**Training.** The first time you open the game, a short training teaches you how to play in four lessons: **moving**, **serving**, **returns** and **aiming**. Each lesson opens with a card where a see-through paddle shows the right way to do it; press **START** and reach the goal at the top (serve 2 balls, return 2 balls, hit 2 target zones). Your partner in training never returns the ball, so each try ends on its own landing: you get praise for a good one and a tip for a miss, and **SHOW ME** plays the demo again. The **TUTORIAL** button in the bottom right corner plays the training again.
+**Training.** The first time you open the game, a short training teaches you how to play in four lessons: **moving**, **serving**, **returns** and **aiming**. Each lesson opens with a card where a see-through paddle shows the right way to do it; click anywhere to start and reach the goal at the top (serve 2 balls, return 2 balls, hit 2 target zones). Your partner in training never returns the ball, so each try ends on its own landing: you get praise for a good one and a tip for a miss, and **SHOW ME** plays the demo again. The **TUTORIAL** button in the bottom right corner plays the training again.
 
-The player camera follows the rally: it moves in after your shot, widens as the ball comes back, and pans a little with the ball. Rotating or zooming the camera stops this, and `1` or `R` brings it back. **DISPLAY SETTINGS**, in the bottom right corner, sets the court's brightness.
+The camera starts high behind your end, looking down the table, and stays put. Drag to rotate it and scroll to zoom; `R` (or `1`) puts it back. `F` turns on the follow camera, which moves in after your shot, widens as the ball comes back, and pans a little with the ball; rotating or zooming stops it. **DISPLAY SETTINGS**, in the bottom right corner, sets the court's brightness.
 
 ### Rules
 
@@ -138,7 +138,7 @@ Option | Effect
 `dev` | The developer's page: `[` / `]` step the game speed, the speed is shown, and `speed=` works
 `speed=0.8` | Game speed, from 0.1 to 1 (default 0.65); with `dev` only
 `tutorial` / `tutorial=off` | Show the tutorial every time / never
-`follow=off` | Start with the follow camera off
+`follow=on` | Start with the follow camera on
 `lift=off` | Turn off the automatic paddle lift
 `assist=off` | Leave every hit to the raw physics, without the aimed direction and power, or the serve assist
 `serve=off` | Start each point with a fed ball instead of a serve (the drills, in practice)
