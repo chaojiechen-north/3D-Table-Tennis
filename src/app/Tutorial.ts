@@ -49,7 +49,9 @@ interface Lesson {
  * successes ("Serve 2 balls"), with praise for each and a plain tip for each miss. The limits keep
  * it a lesson: the far end never returns the ball, so each attempt ends on its own landing; there
  * is no score; the serving lesson's serves are all the player's and the other lessons' balls are
- * all the plain warm-up feed; the match and next-point keys are off. Speed control is not taught:
+ * all the plain warm-up feed; the match and next-point keys are off. BACK and NEXT (on the card and
+ * the goal bar) step a lesson at a time, so one can be skipped or played again without skipping
+ * them all (owner, Dec 2026). Speed control is not taught:
  * it is for development. It shows once on a new browser and again from the TUTORIAL button;
  * "?tutorial=off" keeps it away, "?tutorial" shows it every time.
  */
@@ -121,6 +123,10 @@ export class Tutorial {
     private readonly Cheer = Tutorial.Make("div", "training-cheer");
     private readonly Congrats = Tutorial.Make("div", "training-intro training-congrats");
 
+    /** BACK and NEXT on the lesson's card and on its goal bar: BACK hides on the first lesson, NEXT says FINISH on the last. */
+    private readonly Backs = [Tutorial.Button("◀ BACK", () => this.Step(-1), "training-quiet"), Tutorial.Button("◀ BACK", () => this.Step(-1), "training-quiet")];
+    private readonly Nexts = [Tutorial.Button("NEXT ▶", () => this.Step(1), "training-quiet"), Tutorial.Button("NEXT ▶", () => this.Step(1), "training-quiet")];
+
     private Index = 0;
     private Progress: boolean[] = [];
     private Misses = 0;
@@ -129,6 +135,7 @@ export class Tutorial {
     private Cheers = 0;
     private Last: TutorialState | null = null;
     private CheerTimer = 0;
+    private NextTimer = 0;
 
     constructor(private readonly Keys: KeyBindings,
                 private readonly Hooks: TutorialHooks,
@@ -139,7 +146,7 @@ export class Tutorial {
 
         const IntroCard = Tutorial.Make("div", "training-card");
         const IntroRow = Tutorial.Make("div", "training-row");
-        IntroRow.append(Tutorial.Button("SKIP TRAINING", () => this.Close(), "training-quiet"), Tutorial.Button("START", () => this.Play()));
+        IntroRow.append(this.Backs[0], Tutorial.Button("SKIP TRAINING", () => this.Close(), "training-quiet"), Tutorial.Button("START", () => this.Play()), this.Nexts[0]);
         IntroCard.append(this.IntroStep, this.IntroTitle, this.IntroLine, this.IntroHow,
                          Tutorial.Make("div", "training-watch", "Watch the see-through paddle: that's the right way to do it."), IntroRow,
                          Tutorial.Make("div", "training-click", "Click anywhere to start"));
@@ -148,7 +155,8 @@ export class Tutorial {
         this.Intro.addEventListener("click", () => this.Play());
 
         const BarRow = Tutorial.Make("div", "training-row");
-        BarRow.append(Tutorial.Button("SHOW ME", () => this.ShowLesson(), "training-quiet"), Tutorial.Button("SKIP TRAINING", () => this.Close(), "training-quiet"));
+        BarRow.append(this.Backs[1], Tutorial.Button("SHOW ME", () => this.ShowLesson(), "training-quiet"), this.Nexts[1],
+                      Tutorial.Button("SKIP TRAINING", () => this.Close(), "training-quiet"));
         const BarTop = Tutorial.Make("div", "training-bar-top");
         BarTop.append(this.BarGoal, this.Pips);
         this.Bar.append(BarTop, this.Tip, BarRow);
@@ -160,7 +168,7 @@ export class Tutorial {
                             Tutorial.Make("div", "training-how", "Now play a real match against the computer: first to 11, best of 5, serves change every 2 points. "
                                 + "The TUTORIAL button (bottom right) plays this training again."));
         const CongratsRow = Tutorial.Make("div", "training-row");
-        CongratsRow.append(Tutorial.Button("PLAY A MATCH", () => this.Close()));
+        CongratsRow.append(Tutorial.Button("◀ BACK", () => this.Step(-1), "training-quiet"), Tutorial.Button("PLAY A MATCH", () => this.Close()));
         CongratsCard.append(CongratsRow);
         this.Congrats.append(CongratsCard);
 
@@ -189,12 +197,21 @@ export class Tutorial {
         if (!this.IsOpen()) return;
         this.Root.hidden = true;
         this.Playing = false;
+        window.clearTimeout(this.NextTimer);
         this.Hooks.Demo(null);
         this.Hooks.Zone(null);
         this.Hooks.Hold(false);
         this.Hooks.Training(false);
         this.Hooks.Finish();
         try { this.Store?.setItem(Tutorial.DoneKey, "1"); } catch { /* shown again next time */ }
+    }
+
+    /**
+     * The lesson BACK (By -1) or NEXT (By 1) goes to from lesson Index: never before the first;
+     * past the last is the end, Lessons.length, the congratulations card.
+     */
+    static Neighbour(Index: number, By: number): number {
+        return Math.min(Tutorial.Lessons.length, Math.max(0, Index + By));
     }
 
     /** Called once a frame with what the player is doing: each attempt is judged as it ends. */
@@ -328,7 +345,7 @@ export class Tutorial {
         this.Describe();
         if (this.Progress.every(Each => Each)) {
             this.Finishing = true;
-            window.setTimeout(() => this.Next(), Tutorial.Between);
+            this.NextTimer = window.setTimeout(() => this.Next(), Tutorial.Between);
         } else if (Tutorial.Lessons[this.Index].Kind === "Aiming") {
             this.Hooks.Zone(this.Zone());
         }
@@ -339,12 +356,21 @@ export class Tutorial {
         this.SetTip(this.Misses >= 2 ? Tip + "  SHOW ME plays the demo again." : Tip);
     }
 
-    private Next(): void {
+    private Next(): void { this.GoTo(this.Index + 1); }
+
+    /** BACK or NEXT: the lesson before or after this one, from its card; NEXT from the last is the end. */
+    private Step(By: number): void { this.GoTo(Tutorial.Neighbour(this.Index, By)); }
+
+    /** Lesson Index from its start (a lesson already under way is left, its success not waited for); Lessons.length is the end. */
+    private GoTo(Index: number): void {
         if (!this.IsOpen()) return;
-        this.Index++;
-        if (this.Index < Tutorial.Lessons.length) { this.Begin(); return; }
+        window.clearTimeout(this.NextTimer);
+        this.Index = Index;
+        if (Index < Tutorial.Lessons.length) { this.Begin(); return; }
         this.Playing = false;
-        this.Bar.hidden = true;
+        this.Finishing = false;
+        this.Intro.hidden = this.Bar.hidden = true;
+        this.Hooks.Demo(null);
         this.Hooks.Zone(null);
         this.Hooks.Hold(true);
         this.Congrats.hidden = false;
@@ -359,12 +385,16 @@ export class Tutorial {
 
     /** The card's and the bar's words for the current lesson. */
     private Describe(): void {
+        if (this.Index >= Tutorial.Lessons.length) return;   // the end: its card has no lesson's words
         const Lesson = Tutorial.Lessons[this.Index];
         this.IntroStep.textContent = `TRAINING  ·  ${this.Index + 1} / ${Tutorial.Lessons.length}`;
         this.IntroTitle.textContent = Lesson.Title;
         this.IntroLine.textContent = Lesson.Line;
         this.IntroHow.textContent = Lesson.How(this.Keys);
         this.BarGoal.textContent = Lesson.Goal;
+        const Last = this.Index === Tutorial.Lessons.length - 1;
+        for (const Back of this.Backs) Back.hidden = this.Index === 0;
+        for (const Next of this.Nexts) Next.textContent = Last ? "FINISH ▶" : "NEXT ▶";
         this.Pips.replaceChildren(...this.Progress.map(Done => Tutorial.Make("span", Done ? "training-pip done" : "training-pip", Done ? "✓" : "")));
     }
 

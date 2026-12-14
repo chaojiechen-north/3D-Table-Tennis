@@ -114,7 +114,7 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
   settings, kept in localStorage; `1`-`8` and Esc are reserved). `CourtOverlay` is the HUD (score, call,
   spin, the tilt dial and angle out of 45°, Control/Display settings), `Tutorial` the first-run training (after the owner's reference recording): lessons MOVING, SERVING, RETURNS,
   AIMING, CHOPPING, each a card over the held court (`GameLoop.SetHeld`) where `scene/GhostDemo` acts out the stroke, then a
-  goal bar ("Serve 2 balls") judged per point (`Tutorial.Judge`, `Coach`, `CoachReturn`, `CoachChop`: a chop counts from `LeastChop`'s cut). Its limits: a fresh rally
+  goal bar ("Serve 2 balls") judged per point (`Tutorial.Judge`, `Coach`, `CoachReturn`, `CoachChop`: a chop counts from `LeastChop`'s cut); BACK and NEXT step a lesson at a time (`Tutorial.Neighbour`). Its limits: a fresh rally
   per lesson against `game/Bystander` (never returns, so each attempt ends in a point), serves all the player's or
   only the warm-up feed (`Rally.SetFeeds`), no score (`CourtOverlay.SetTraining`), match and next-point keys off.
   `?tutorial` forces it, `?tutorial=off` hides it. Players get no speed control while the game is in development:
