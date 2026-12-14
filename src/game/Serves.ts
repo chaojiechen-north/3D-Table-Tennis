@@ -49,6 +49,13 @@ export const Presets: readonly Serve[] = [
     { Name: "Plain serve, short", Speed: 3.6, TopRevs: 0, SideRevs: 0, Lands: new Vec3(-0.20, 0, 0.35) },
 ];
 
+/**
+ * How high above the playing surface a server's free hand holds the ball, m, and so where a toss is
+ * struck as it falls back ([ITTF] 2.6.4: above the surface until it is struck). TUNED. Rally's
+ * hand and the computer's serving stroke both use it.
+ */
+export const HandHeight = 0.25;
+
 /** The server's half is scanned for the first bounce from this far inside the end line to this far short of the net, m, in Scans steps, then Refines halvings about the best. */
 const FromEndLine = 0.15, FromNet = 0.25, Scans = 12, Refines = 5;
 

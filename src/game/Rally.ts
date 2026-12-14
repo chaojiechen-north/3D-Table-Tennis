@@ -19,7 +19,7 @@ import { RallyView } from "./RallyView";
 import { Point, Referee } from "./Referee";
 import { Score, Scoreboard } from "./Scoreboard";
 import { ServeAssist } from "./ServeAssist";
-import { Serves } from "./Serves";
+import { HandHeight, Serves } from "./Serves";
 import { Shot, ShotAssist } from "./ShotAssist";
 import { Other, Side } from "./Side";
 
@@ -97,7 +97,7 @@ export class Rally {
      */
     static readonly HandAhead = 0.30;
     static readonly HandBehindLine = 0.08;
-    static readonly HandHeight = 0.25;
+    static readonly HandHeight = HandHeight;
 
     /**
      * The nearest the server's racket comes to the net while the ball is in their hand, m along Z,
@@ -190,6 +190,12 @@ export class Rally {
     /** Whether the match's first server has been drawn ([ITTF] 2.13.1), and which of its Serves the computer plays next. */
     private Drawn = false;
     private NextServe = 0;
+
+    /** The computer's last serve, so the next is never the same one twice running; -1 before its first. */
+    private LastServe = -1;
+
+    /** Where the far server's toss left the hand: its serve leaves from there, where its racket meets the ball. */
+    private TossedFrom: Vec3 | null = null;
 
     /** Networked: the point is called, and nothing more counts until the host puts the next ball in play. */
     private Closed = false;
@@ -335,7 +341,13 @@ export class Rally {
             if (this.InHand !== null) {
                 // The ball rides in the server's free hand; the computer tosses it after ServeDelay.
                 this.Ball = new BallState(this.HandOf(this.InHand), Vec3.Zero, Vec3.Zero);
-                if (this.InHand === "Far" && this.ComputerAt("Far") >= 0 && (this.TossIn -= Seconds) <= 0) this.Throw("Far");
+                // It tosses only once its racket is back at its stance, and then after ServeDelay, so
+                // it never serves on the run from the last rally (owner, Dec 2026).
+                const Computer = this.ComputerAt("Far");
+                if (this.InHand === "Far" && Computer >= 0) {
+                    if (!(this.Seats[Computer - 1].Agent.ReadyToServe?.() ?? true)) this.TossIn = Rally.ServeDelay;
+                    else if ((this.TossIn -= Seconds) <= 0) this.Throw("Far");
+                }
             }
             this.CountDown(Seconds);
             return;
@@ -366,10 +378,13 @@ export class Rally {
                 : this.Shots.Shoot(this.Ball, Result.Ball, PlayerTo, this.Player.Moving(), this.Player.RightTilt());
             Result = { ...Result, Ball: Struck };
         }
-        // The computer's service: as its toss falls back to the height it left the hand at, the ball leaves its racket as the serve it chose.
+        // The computer's service: as its toss falls back to the height it left the hand at, its racket
+        // (swinging forward to meet it there) sends the ball off as the serve it chose, from where the
+        // toss is, so the ball leaves the racket and never jumps.
         const Computer = this.ComputerAt("Far");
-        if (Tossed === "Far" && Computer >= 0 && Result.Racket < 0 && Result.Ball.Velocity.Y < 0 && Result.Ball.Position.Y <= Rally.HandHeight) {
-            const From = this.HandOf("Far");
+        if (Tossed === "Far" && Computer >= 0 && (Result.Racket < 0 || Result.Racket === Computer)
+            && Result.Ball.Velocity.Y < 0 && Result.Ball.Position.Y <= Rally.HandHeight) {
+            const From = this.TossedFrom ?? this.HandOf("Far");
             Result = { Ball: Serves.Launch(this.NextServe, From), Table: false, Net: false, Floor: false, Racket: Computer };
             this.Seats[Computer - 1].Agent.Served?.();
         }
@@ -419,10 +434,24 @@ export class Rally {
         return new Vec3(Ahead.X, Rally.HandHeight, Math.max(Ahead.Z, Line));
     }
 
+    /**
+     * Where the computer holds the ball to serve: in front of its racket at its ServeStance, so the
+     * same spot every time (and each serve is solved once); where its racket is, without a stance.
+     */
+    private ComputerHand(): Vec3 {
+        const Seat = this.Seats.find(Each => Each.Side === "Far");
+        const Stance = Seat?.Agent.ServeStance?.();
+        if (Stance === undefined) return this.HandOf("Far");
+        const Line = TableSpec.HalfLength + Rally.HandBehindLine;
+        return new Vec3(Stance.X, Rally.HandHeight, Math.min(Stance.Z + Rally.HandAhead, -Line));
+    }
+
     /** By's toss: the ball leaves their hand straight up, without spin, fast enough to rise TossRise under gravity alone. */
     private Throw(By: Side): void {
         const Up = Math.sqrt(2 * -Air.Gravity.Y * Rally.TossRise);
-        this.Ball = new BallState(this.HandOf(By), new Vec3(0, Up, 0), Vec3.Zero);
+        const From = By === "Far" ? this.ComputerHand() : this.HandOf(By);
+        this.TossedFrom = By === "Far" ? From : null;
+        this.Ball = new BallState(From, new Vec3(0, Up, 0), Vec3.Zero);
         this.Held = false;
         this.InHand = null;
         this.FeedIn = Number.NaN;
@@ -443,9 +472,13 @@ export class Rally {
         this.TossIn = Rally.ServeDelay;
         this.Ball = new BallState(this.HandOf(Server), Vec3.Zero, Vec3.Zero);
         if (Server === "Far" && this.ComputerAt("Far") >= 0) {
-            // Which of its serves is drawn now and solved while the ball is still in its hand.
-            this.NextServe = Math.min(Serves.Presets.length - 1, Math.floor(this.Coin() * Serves.Presets.length));
-            Serves.Launch(this.NextServe, this.HandOf("Far"));
+            // Which of its serves is drawn now, at random but never the last one again, and solved
+            // (once, from its stance's hand) while the ball is still in its hand.
+            const Count = Serves.Presets.length;
+            let Pick = Math.min(Count - 1, Math.floor(this.Coin() * Count));
+            if (Count > 1 && Pick === this.LastServe) Pick = (Pick + 1 + Math.min(Count - 2, Math.floor(this.Coin() * (Count - 1)))) % Count;
+            this.NextServe = this.LastServe = Pick;
+            Serves.Launch(this.NextServe, this.ComputerHand());
         }
     }
 

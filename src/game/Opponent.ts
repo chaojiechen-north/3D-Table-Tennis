@@ -7,6 +7,7 @@ import { Vec3 } from "../engine/math/Vec3";
 import { Aiming } from "./Aiming";
 import { RacketPose } from "./control/RacketPose";
 import { RacketAgent } from "./RacketAgent";
+import { HandHeight } from "./Serves";
 
 /**
  * The computer's racket. It stands behind its own end of the table (the far end, z < 0; wrap it in
@@ -77,6 +78,15 @@ export class Opponent implements RacketAgent {
     /** TUNED: how long its racket follows through after its service leaves it, s: seen, never felt, since the served ball is already away. */
     private static readonly ServeSwing = 0.08;
 
+    /** TUNED: how far behind the ball its racket winds back while its toss rises, m. */
+    private static readonly ServeWind = 0.25;
+
+    /** TUNED: over the toss's last this many metres of fall, it swings forward to meet the ball at hand height. */
+    private static readonly ServeDrop = 0.15;
+
+    /** How close behind the ball its face comes before the strike, m: the ball's radius, half the blade, and a few millimetres. */
+    private static readonly ServeGap = BallSpec.Radius + RacketSpec.BladeThickness / 2 + 0.005;
+
     /** It looks again at where it will meet the ball every this many steps, as its read of the ball sharpens. */
     private static readonly LookEvery = 24;
 
@@ -108,6 +118,12 @@ export class Opponent implements RacketAgent {
     /** Its service has just left its racket: it follows through for ServeSwing. */
     Served(): void { this.Serving = Opponent.ServeSwing; }
 
+    /** Where it waits to serve: back in the middle of its end, at its stand. */
+    ServeStance(): Vec3 { return new Vec3(Opponent.ReadyX, Opponent.ReadyY, Opponent.StandZ); }
+
+    /** Back at its stance and still, so its toss can come (owner, Dec 2026: never on its way back). */
+    ReadyToServe(): boolean { return this.Serving <= 0 && this.Centre.Minus(this.ServeStance()).Length() < 1e-6; }
+
     /**
      * Moves for one step of Seconds: x and y toward where it will meet the ball, at MoveSpeed and
      * only after ReactionTime; z by its footwork and its swing. Picks where to meet each ball
@@ -115,6 +131,7 @@ export class Opponent implements RacketAgent {
      */
     Follow(Ball: BallState, Seconds: number): void {
         const At = Ball.Position;
+        if (Opponent.IsOwnToss(Ball)) { this.ServeStroke(Ball, Seconds); return; }
         let Z = this.Centre.Z;
         const Incoming = Ball.Velocity.Z < 0;
         if (!Incoming) {
@@ -149,6 +166,30 @@ export class Opponent implements RacketAgent {
         else Z = Opponent.Footwork(Z, this.Home, Seconds);
         const Across = new Vec3(this.Centre.X, this.Centre.Y, 0).MovedToward(new Vec3(this.ToX, this.ToY, 0), Opponent.MoveSpeed * Seconds);
         this.Centre = new Vec3(Across.X, Across.Y, Z);
+    }
+
+    /** Its own service toss: straight up or down, with nothing across or along, behind its end line. */
+    private static IsOwnToss(Ball: BallState): boolean {
+        const V = Ball.Velocity;
+        return V.X === 0 && V.Z === 0 && V.Y !== 0 && Ball.Position.Z < -TableSpec.HalfLength;
+    }
+
+    /**
+     * Its serving stroke, while its toss is in the air: the racket lines up behind the ball and winds
+     * back ServeWind while it rises, then over the last ServeDrop of its fall swings forward to be
+     * just behind it as it reaches hand height, where the Rally sends the serve off. So the serve
+     * leaves the racket (owner, Dec 2026: "the coordinates actually at the paddle"). The face is
+     * square to the player for it.
+     */
+    private ServeStroke(Ball: BallState, Seconds: number): void {
+        const At = Ball.Position;
+        const Wound = Ball.Velocity.Y > 0 ? 1 : Clamp((At.Y - HandHeight) / Opponent.ServeDrop, 0, 1);
+        const Wanted = new Vec3(At.X, HandHeight, At.Z - Opponent.ServeGap - Opponent.ServeWind * Wound);
+        this.Face = Opponent.Toward;
+        this.Aimed = this.Placed = false;
+        this.Centre = Wound >= 1
+            ? this.Centre.MovedToward(Wanted, Opponent.StepIn * Seconds)
+            : new Vec3(Wanted.X, Wanted.Y, Math.max(this.Centre.Z, Wanted.Z));
     }
 
     /** One step from Z toward Home: in at StepIn, back at Recover. */

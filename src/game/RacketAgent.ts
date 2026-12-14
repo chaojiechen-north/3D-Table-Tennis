@@ -15,6 +15,15 @@ export interface RacketAgent {
 
     /** Told as its service leaves its racket, by a Rally that serves for it, so it can be seen to swing; optional. */
     Served?(): void;
+
+    /**
+     * Where its racket waits to serve; optional. A Rally that serves for it holds the ball in front
+     * of this spot, and tosses only once the racket is there (ReadyToServe).
+     */
+    ServeStance?(): Vec3;
+
+    /** True once its racket has settled at its ServeStance, so its toss can come; optional (always ready without it). */
+    ReadyToServe?(): boolean;
 }
 
 /** The other end's view: a half turn about the vertical, so (x, y, z) -> (-x, y, -z). */
@@ -46,4 +55,8 @@ export class Mirrored implements RacketAgent {
     Pose(): RacketPose { return HalfTurnPose(this.Inner.Pose()); }
 
     Served(): void { this.Inner.Served?.(); }
+
+    ServeStance(): Vec3 { const Inner = this.Inner.ServeStance?.(); return Inner === undefined ? this.Pose().Centre : HalfTurnVec(Inner); }
+
+    ReadyToServe(): boolean { return this.Inner.ReadyToServe?.() ?? true; }
 }
