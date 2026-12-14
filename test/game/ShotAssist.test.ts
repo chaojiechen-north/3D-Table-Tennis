@@ -4,7 +4,7 @@ import { Collisions } from "../../src/engine/Collisions";
 import { Contact } from "../../src/engine/Contact";
 import { Flight } from "../../src/engine/Flight";
 import { LaunchSolver } from "../../src/engine/LaunchSolver";
-import { RacketSpec, TableSpec } from "../../src/engine/Specs";
+import { NetSpec, RacketSpec, TableSpec } from "../../src/engine/Specs";
 import { SpinVector } from "../../src/engine/SpinVector";
 import { Surface } from "../../src/engine/Surface";
 import { Vec3 } from "../../src/engine/math/Vec3";
@@ -300,6 +300,43 @@ test("APullBackChopsTheBall", () => {
         AllRight &&= Back[0] > 0 && Back[0] < Back[1] && Back[1] < Back[2] && Back[1] >= 30 && Raw > 0 && OnTheirCourt && Full.Z >= -TableSpec.HalfLength;
         Measured += `${Feeder.Drills[Drill].Name}: backspin ${Back.map(Each => Each.toFixed(0)).join("/")} rev/s at 1/2/3 m/s pulls (raw contact ${Raw.toFixed(0)}), `
                   + `the 2 m/s chop lands at x ${Signed(Down.X, 2)} z ${Signed(Down.Z, 2)}, the 6 m/s one at z ${Signed(Full.Z, 2)}; `;
+    }
+    Check(AllRight, Measured);
+});
+
+/** How high the ball's centre is above the net's tape as it flies over the net's line, m; NaN if it never gets there. */
+function OverTheNet(Shot: BallState): number {
+    let Ball = Shot;
+    for (let Steps = 0; Steps < 3 / FixedClock.Step; Steps++) {
+        const Next = Flight.Step(Ball, FixedClock.Step);
+        if (Ball.Position.Z > 0 && Next.Position.Z <= 0) return Ball.Position.Y - NetSpec.Height;
+        if (Next.Position.Y < 0) return NaN;
+        Ball = Next;
+    }
+    return NaN;
+}
+
+/**
+ * The owner (December 2026: "I expected it to go high but it's not", after a coach's chop video):
+ * a chop floats. A chop is struck down under a falling ball with an open face and sails back high
+ * and slow, carried by its backspin, as coaches teach it; a push drives through on a lower line.
+ * For every drill, met behind the end line, a 2 m/s pull's chop crosses the net higher than a
+ * 3 m/s push's drive, at least 20 cm above the tape, and still comes down on the computer's court
+ * ([ITTF] 2.7.1).
+ */
+test("AChopFloatsHighOverTheNet", () => {
+    let Measured = "";
+    let AllRight = true;
+    for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
+        let Ball = Met(Drill);
+        Ball = new BallState(new Vec3(Ball.Position.X, Ball.Position.Y, TableSpec.HalfLength + 0.2), Ball.Velocity, Ball.Spin);
+        const Chop = Struck(Ball, Forward, new Vec3(0, 0, 2)).Shot, Push = Struck(Ball, Forward, new Vec3(0, 0, -3)).Shot;
+        const ChopOver = OverTheNet(Chop), PushOver = OverTheNet(Push);
+        const Down = LaunchSolver.Landing(Chop, FixedClock.Step);
+        const Lands = Down.Z < 0 && Down.Z >= -TableSpec.HalfLength && Math.abs(Down.X) <= TableSpec.HalfWidth;
+        AllRight &&= ChopOver > PushOver && ChopOver >= 0.2 && Lands;
+        Measured += `${Feeder.Drills[Drill].Name}: the chop crosses ${(ChopOver * 100).toFixed(0)} cm over the tape, the push ${(PushOver * 100).toFixed(0)} cm; `
+                  + `the chop lands at z ${Signed(Down.Z, 2)}; `;
     }
     Check(AllRight, Measured);
 });

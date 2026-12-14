@@ -90,7 +90,8 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
     the bounce snaps the ball further the way it curves. **Chops** (owner, Dec 2026: pull back as the ball
     is met): `Swing.Cut` reads the pull back from the face as a downward cut, brushed × `SwipeSpin` × `Dwell`
     into backspin (about 45 rev/s for a 2 m/s pull), and the cut counts × `ChopCarry` (2.0) toward the
-    pace, so an ordinary pull lands mid-court; it levels off, so a chop can't go long. `Shot.Cut` records it. Rejected by the
+    pace, so an ordinary pull lands mid-court; it levels off, so a chop can't go long. A chop floats: its arc
+    clears the net by `ChopFloat` (0.4 m) more at the most cut, so a 2 m/s pull crosses ~35 cm over the tape. `Shot.Cut` records it. Rejected by the
     owner: the earlier version's target box, landing search and rescue.
   - `Opponent` (always written for the far end) reacts after `ReactionTime`, moves at `MoveSpeed`,
     steps in for short balls, and aims by scanning face angles through `Aiming` (contact + flight)

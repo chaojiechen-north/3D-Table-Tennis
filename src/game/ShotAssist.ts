@@ -52,6 +52,16 @@ export class ShotAssist {
      */
     private static readonly NetMargin = 0.05;
 
+    /**
+     * TUNED (the owner, December 2026: "I expected it to go high but it's not"): how much higher
+     * over the net a chop's arc clears it, m, for the most cut (Swing.MostForward), in proportion
+     * below that. A chop is struck down under a falling ball with an open face and sails back high,
+     * slow and floating on its backspin, as coaches teach it; the mid-court arc alone skims the tape.
+     * Landing where it would, a higher arc comes down slower: an ordinary 2 m/s pull's chop crosses
+     * some 35 cm over the tape.
+     */
+    static readonly ChopFloat = 0.4;
+
     /** A raised arc rises by at most this much more, m/s, found to within 4/2^Halvings by halving; its forward speed likewise, up to FastestAcross. */
     private static readonly MostRaise = 4;
     private static readonly FastestAcross = 25;
@@ -201,7 +211,8 @@ export class ShotAssist {
         const At = Struck.Position;
         const Depth = -ShotAssist.RefDepthFrac * TableSpec.HalfLength;
         const Target = new Vec3(At.X + Math.tan(ToRadians(Wanted)) * (At.Z - Depth), 0, Depth);
-        const Arc = ShotAssist.Arc(At, LaunchSolver.AtTarget(At, Target, ShotAssist.RefPace, Top, Side, ShotAssist.TrialStep).Velocity, Target, Top, Side);
+        const Margin = ShotAssist.NetMargin + ShotAssist.ChopFloat * Cut / Swing.MostForward;
+        const Arc = ShotAssist.Arc(At, LaunchSolver.AtTarget(At, Target, ShotAssist.RefPace, Top, Side, ShotAssist.TrialStep).Velocity, Target, Top, Side, Margin);
         const Planned = new Vec3(Arc.X, 0, Arc.Z).Scale(Pace / ShotAssist.RefPace).PlusScaled(Vec3.Up, Arc.Y);
         const Powered = new BallState(At, Vec3.Lerp(Velocity, Planned, Steer),
                                       Vec3.Lerp(Struck.Spin, ShotAssist.SpinOf(Planned, Top, Side), Steer));
@@ -247,14 +258,14 @@ export class ShotAssist {
      * NetMargin; otherwise the least higher rise that does, along the same heading, with the
      * forward speed that still lands it as far as Target.
      */
-    private static Arc(At: Vec3, Solved: Vec3, Target: Vec3, Top: number, Side: number): Vec3 {
+    private static Arc(At: Vec3, Solved: Vec3, Target: Vec3, Top: number, Side: number, Margin: number): Vec3 {
         const Heading = new Vec3(Solved.X, 0, Solved.Z).Normalized();
         const Reach = Target.Minus(At).Dot(Heading);
-        if (ShotAssist.Clears(At, Solved, Top, Side)) return Solved;
+        if (ShotAssist.Clears(At, Solved, Top, Side, Margin)) return Solved;
         let Low = Solved.Y, High = Solved.Y + ShotAssist.MostRaise;
         for (let Halving = 0; Halving < ShotAssist.Halvings; Halving++) {
             const Middle = (Low + High) / 2;
-            if (ShotAssist.Clears(At, ShotAssist.Launch(At, Heading, Middle, Reach, Top, Side), Top, Side)) High = Middle; else Low = Middle;
+            if (ShotAssist.Clears(At, ShotAssist.Launch(At, Heading, Middle, Reach, Top, Side), Top, Side, Margin)) High = Middle; else Low = Middle;
         }
         return ShotAssist.Launch(At, Heading, High, Reach, Top, Side);
     }
@@ -271,8 +282,8 @@ export class ShotAssist {
         return Heading.Scale((Low + High) / 2).PlusScaled(Vec3.Up, Rise);
     }
 
-    private static Clears(At: Vec3, Launch: Vec3, Top: number, Side: number): boolean {
-        return ShotAssist.HeightAtNet(new BallState(At, Launch, SpinVector.Of(Launch, Top, Side))) >= NetSpec.Height + BallSpec.Radius + ShotAssist.NetMargin;
+    private static Clears(At: Vec3, Launch: Vec3, Top: number, Side: number, Margin: number): boolean {
+        return ShotAssist.HeightAtNet(new BallState(At, Launch, SpinVector.Of(Launch, Top, Side))) >= NetSpec.Height + BallSpec.Radius + Margin;
     }
 
     /** How high the ball's centre is as it flies over the net's line, m; below the table if it never gets there. */
