@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Air } from "../../engine/Air";
 import { BallSpec, TableSpec } from "../../engine/Specs";
 import { Vec3 } from "../../engine/math/Vec3";
+import { ReachEnvelope } from "../../game/control/ReachEnvelope";
 import { RacketView } from "./RacketView";
 
 /** What the ghost acts out: one lesson of the tutorial's. */
@@ -30,6 +31,21 @@ export class GhostDemo {
     private Aim: Zone | null = null;
     private Clock = 0;
 
+    /** Where the demo's mouse points, on the hitting plane; null when no demo is showing. */
+    private Pointing: Vec3 | null = null;
+
+    /** Seconds since each of the demo's clicks in this loop, for the ones still showing; empty for none. */
+    private ClickAges: number[] = [];
+
+    /** TUNED: how long a click's ring shows, s of game time. */
+    private static readonly ClickShows = 0.55;
+
+    /** The serve demo's loop, s of game time. */
+    private static readonly ServePeriod = 3.4;
+
+    /** The serve's double-click, s into its loop: two clicks, just before the toss leaves the hand. */
+    private static readonly ServeClicks = [0.38, 0.52];
+
     /** TUNED: a paddle's rest for the demo, a little behind the end line, as the player stands. */
     private static readonly Rest = new Vec3(0.2, 0.2, TableSpec.HalfLength + 0.5);
 
@@ -46,6 +62,15 @@ export class GhostDemo {
         this.Show(null);
         this.ShowZone(null);
     }
+
+    /** Where the demo's mouse cursor points, on the hitting plane; null when no demo is showing. */
+    CursorAt(): Vec3 | null { return this.Kind === null ? null : this.Pointing; }
+
+    /** Seconds since each of the demo's recent clicks (a double-click shows two), for their rings. */
+    RecentClicks(): readonly number[] { return this.Kind === null ? [] : this.ClickAges; }
+
+    /** How long a click's ring shows, s of game time. */
+    static ClickLasts(): number { return GhostDemo.ClickShows; }
 
     /** Starts acting out Kind from its beginning, or stops (null). */
     Show(Kind: DemoKind | null): void {
@@ -73,6 +98,11 @@ export class GhostDemo {
             : this.Kind === "Serving" ? GhostDemo.Serving(this.Clock)
             : GhostDemo.Return(this.Clock, this.Kind === "Aiming" ? this.Aim : null);
         this.Racket.Pose(Frame.Racket, new Vec3(0, 0.15, 1).Normalized(), 0.6);
+        // The mouse that would move the paddle so: the game carries the racket to the cursor's point
+        // on the hitting plane (CursorRay), so the demo's cursor points there, whatever the lift does.
+        this.Pointing = new Vec3(Frame.Racket.X, ReachEnvelope.HitY, Frame.Racket.Z);
+        const Into = this.Clock % GhostDemo.ServePeriod;
+        this.ClickAges = this.Kind !== "Serving" ? [] : GhostDemo.ServeClicks.map(At => Into - At).filter(Age => Age >= 0 && Age < GhostDemo.ClickShows);
         this.Ball.visible = Frame.Ball !== null;
         if (Frame.Ball !== null) this.Ball.position.set(Frame.Ball.X, Frame.Ball.Y, Frame.Ball.Z);
     }
@@ -88,7 +118,7 @@ export class GhostDemo {
      * court, then on the far court.
      */
     private static Serving(Time: number): { Racket: Vec3; Ball: Vec3 | null } {
-        const Period = 3.4, Rest = 0.6;
+        const Period = GhostDemo.ServePeriod, Rest = 0.6;
         const T = Time % Period;
         const Hand = new Vec3(0.2, 0.25, TableSpec.HalfLength + 0.25);
         const Behind = Hand.Plus(new Vec3(0, -0.03, 0.3));

@@ -169,16 +169,31 @@ test("EachMissedReturnIsExplainedWithWhatToTry", () => {
 
 // ---- The camera and the cursor: what the Java edition's Xform and CursorRay tests guarded, in a frame that needs no flip.
 
-/** The player view stands behind the near end and looks down the table; the side views stand where their names say. */
+/**
+ * The player view stands behind the near end and looks straight down the table, 33 degrees below
+ * level (the owner's default view, Dec 2026); the side views stand where their names say.
+ */
 test("TheViewsStandWhereTheirNamesSay", () => {
     const Rig = new CameraRig();
     const Player = Rig.Eye(), Looking = Rig.Looking();
+    const Down = -Math.asin(Looking.Y) * 180 / Math.PI;
     Rig.View("left");
     const Left = Rig.Eye();
     Rig.View("right");
     const Right = Rig.Eye();
-    Check(Player.Z > 4 && Player.Y > 1 && Looking.Z < -0.9 && Left.X < -7 && Right.X > 7,
-          `player at ${Player} looking ${Looking}; left view at ${Left}; right view at ${Right}`);
+    Check(Player.Z > 4 && Player.Y > 1 && Looking.Z < 0 && Math.abs(Looking.X) < 1e-9 && Math.abs(Down - 33) < 0.5 && Left.X < -7 && Right.X > 7,
+          `player at ${Player} looking ${Looking}, ${F(Down, 1)} deg below level; left view at ${Left}; right view at ${Right}`);
+});
+
+/** The camera stays where it is unless F turns the follow on; R puts it back without turning it on. */
+test("TheFollowCameraIsOffUntilAsked", () => {
+    const Rig = new CameraRig();
+    const Was = Rig.IsFollowing();
+    Rig.ToggleFollow();
+    const Turned = Rig.IsFollowing();
+    Rig.ToggleFollow();
+    Rig.Reset();
+    Check(!Was && Turned && !Rig.IsFollowing(), `at start ${Was}, after F ${Turned}, after F and R ${Rig.IsFollowing()}`);
 });
 
 /** From the player view, the cursor's left and right are the table's, and further up the screen is further up the table. */

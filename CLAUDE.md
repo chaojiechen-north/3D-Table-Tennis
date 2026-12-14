@@ -103,7 +103,7 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
 - **`server/relay.ts`**: pairs players by room code and relays lines; serves `dist/` on the same port.
 - **`src/app`**: the Three.js shell. `main.ts` is the composition root and reads the URL options.
   `GameLoop` (requestAnimationFrame) turns frame time into whole fixed steps. `camera/CameraRig`
-  holds the views, orbit/zoom and the follow camera. `input/` maps the mouse (`CursorRay`) and the
+  holds the views, orbit/zoom and the follow camera (off by default; the default view, pitch 33° at 5.15 m, is the owner's). `input/` maps the mouse (`CursorRay`) and the
   face keys to the racket through the player's `KeyBindings` (every action's key, rebindable in Control
   settings, kept in localStorage; `1`-`8` and Esc are reserved). `CourtOverlay` is the HUD (score, call,
   spin, the tilt dial and angle out of 45°, Control/Display settings), `Tutorial` the first-run training (after the owner's reference recording): lessons MOVING, SERVING, RETURNS,

@@ -11,6 +11,7 @@ import { NetSession } from "../net/NetSession";
 import { WebSocketTransport } from "../net/WebSocketTransport";
 import { CameraRig } from "./camera/CameraRig";
 import { CourtOverlay } from "./CourtOverlay";
+import { DemoCursor } from "./DemoCursor";
 import { GameLoop } from "./GameLoop";
 import { RacketControl } from "./input/RacketControl";
 import { KeyBindings } from "./input/KeyBindings";
@@ -58,8 +59,8 @@ Scene.add(World.Root);
 
 const Rig = new CameraRig();
 Rig.View(Options.get("view") ?? "player");
-// "?follow=off" keeps the player view still instead of following the rally.
-if (Options.get("follow") === "off") Rig.SetFollowing(false);
+// The camera stays still by default; "?follow=on" starts with it following the rally (F toggles it).
+if (Options.get("follow") === "on") Rig.SetFollowing(true);
 Rig.Attach(Renderer.domElement);
 
 const Hand = new CursorFollower(ReachEnvelope.Neutral);
@@ -179,8 +180,12 @@ const Guide = new Tutorial(Keys, {
     Finish: () => { if (!Loop.Online()) BackToPractice(); },
 });
 document.getElementById("ui")!.append(Guide.Root);
+// The demo's mouse: an arrow and its clicks over the court, on top of the lesson's card.
+const Pointer = new DemoCursor(World.Ghost, Rig.Camera, Stage);
+document.getElementById("ui")!.append(Pointer.Root);
 Hud.SetOnTutorial(() => { if (!Loop.Online()) Guide.Open(); });
 Loop.SetOnFrame(() => {
+    Pointer.Update();
     if (!Guide.IsOpen()) return;
     Guide.Watch({ RacketX: Hand.Pose().Centre.X, LastPoint: Loop.Current().LastPoint(), FarLanding: Loop.FarLandingSinceHit() });
 });
