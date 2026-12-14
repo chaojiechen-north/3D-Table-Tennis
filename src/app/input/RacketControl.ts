@@ -4,6 +4,7 @@ import { ReachEnvelope } from "../../game/control/ReachEnvelope";
 import { CameraRig } from "../camera/CameraRig";
 import { OnPlane } from "./CursorRay";
 import { FaceKeys } from "./FaceKeys";
+import { KeyBindings } from "./KeyBindings";
 import { TiltSettings } from "./TiltSettings";
 
 /**
@@ -21,7 +22,8 @@ export class RacketControl {
 
     constructor(private readonly Hand: CursorFollower,
                 private readonly Camera: THREE.PerspectiveCamera,
-                private readonly Tilt: TiltSettings = new TiltSettings()) {}
+                private readonly Tilt: TiltSettings = new TiltSettings(),
+                private readonly Keys: KeyBindings = new KeyBindings()) {}
 
     /** Told each double-click on the court: the player's toss. */
     SetOnToss(Listener: () => void): void { this.OnToss = Listener; }
@@ -49,7 +51,7 @@ export class RacketControl {
      * browser's own auto-repeat (Repeat) is not counted, so the speed is the same on every keyboard.
      */
     KeyPressed(Code: string, Repeat = false): boolean {
-        const Tap = FaceKeys.Tap(Code);
+        const Tap = FaceKeys.Tap(Code, this.Keys);
         if (Tap === null) return false;
         if (Repeat || this.Holding.has(Code)) return true;
         if (Tap === "Reset") { this.Hand.ResetTilt(); return true; }
@@ -63,8 +65,10 @@ export class RacketControl {
 
     /** True if the key was a face key; a held one stops turning the face. */
     KeyReleased(Code: string): boolean {
-        if (FaceKeys.Tap(Code) === null) return false;
+        // A key held when it was rebound still stops, though it is no longer a face key.
+        const Was = this.Holding.has(Code);
         this.StopHolding(Code);
+        if (FaceKeys.Tap(Code, this.Keys) === null) return Was;
         return true;
     }
 

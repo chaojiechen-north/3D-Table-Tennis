@@ -151,3 +151,36 @@ html, body {
   .hud-bottom-right { right: 16px; bottom: 16px; }
 }
 
+
+/* The tilt chip: a dial (the ring is the 45-degree limit, the dot where the face points) beside the words. */
+.hud-tilt { display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 6px; }
+.hud-tilt-dial { width: 34px; height: 34px; flex: none; }
+.hud-tilt-dial .ring { fill: rgba(118, 170, 186, 0.08); stroke: var(--accent); stroke-width: 1.4; }
+.hud-tilt-dial .cross { stroke: rgba(215, 225, 220, 0.25); stroke-width: 0.8; }
+.hud-tilt-dial .dot { fill: #f0c65a; }
+
+/* Control settings: tall enough to need scrolling on a short window. */
+.hud-panel { max-height: calc(100vh - 120px); overflow-y: auto; }
+.hud-panel-section { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--edge); font-weight: 600; }
+.hud-keys { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; align-items: center; }
+.hud-key { padding: 5px 10px; min-width: 74px; font-weight: 600; }
+
+/* The tutorial card: top centre, out of the scoreboard's way; only its buttons take the mouse. */
+.tutorial {
+  position: absolute; top: 22px; left: 50%; transform: translateX(-50%);
+  width: min(520px, 60vw);
+  padding: 14px 18px;
+  display: flex; flex-direction: column; gap: 7px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  pointer-events: none;
+  transition: border-color 0.2s, background 0.2s;
+}
+.tutorial .hud-button { pointer-events: auto; padding: 7px 12px; }
+.tutorial-heading { font-size: 10px; letter-spacing: 0.08em; color: var(--accent); }
+.tutorial-title { font-size: 17px; font-weight: 700; }
+.tutorial-body { font-size: 13px; line-height: 1.45; color: #d6dfdf; }
+.tutorial-row { display: flex; justify-content: flex-end; gap: 7px; margin-top: 4px; }
+.tutorial-done { border-color: #7fc98a; background: rgba(22, 52, 36, 0.92); }
+.tutorial-done .tutorial-title::after { content: "  ✓"; color: #7fc98a; }

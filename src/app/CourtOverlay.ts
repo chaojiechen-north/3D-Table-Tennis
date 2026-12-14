@@ -3,6 +3,7 @@ import { Point } from "../game/Referee";
 import { Score } from "../game/Scoreboard";
 import { Other, Side, SideNames } from "../game/Side";
 import { CameraRig } from "./camera/CameraRig";
+import { KeyAction, KeyBindings } from "./input/KeyBindings";
 import { TiltSettingName, TiltSettings } from "./input/TiltSettings";
 
 function Make<K extends keyof HTMLElementTagNameMap>(Tag: K, Class: string, Text = ""): HTMLElementTagNameMap[K] {
@@ -28,7 +29,9 @@ export class CourtOverlay {
     readonly Root = Make("div", "hud");
     private readonly Spin = Make("div", "hud-chip", "SPIN   none");
     private readonly Speed = Make("div", "hud-chip");
-    private readonly Tilt = Make("div", "hud-chip", "TILT   level");
+    private readonly Tilt = Make("div", "hud-chip hud-tilt");
+    private readonly TiltWords = Make("span", "", "TILT   level");
+    private readonly TiltDot: SVGCircleElement;
     private readonly Call = Make("div", "hud-chip hud-call", "FIRST TO 11  ·  BEST OF 5");
     private readonly Board = Make("div", "score");
     private readonly Cells: Record<Side, { Name: HTMLElement; Games: HTMLElement; Points: HTMLElement; Serve: HTMLElement }>;
@@ -42,8 +45,33 @@ export class CourtOverlay {
     private Names: SideNames = { Near: "Player", Far: "Computer" };
     private Badges: SideNames = { Near: "YOU", Far: "CPU" };
     private OnMatch: () => void = () => {};
+    private OnTutorial: () => void = () => {};
 
-    constructor(Rig: CameraRig, Brightness: { Get: () => number; Set: (Percent: number) => void }, Tilt: TiltSettings) {
+    /** The action whose key the player is choosing, waiting for their next key press; null when not. */
+    private Rebinding: KeyAction | null = null;
+    private readonly KeyButtons = new Map<KeyAction, HTMLButtonElement>();
+    private readonly KeyHint = Make("div", "hud-hint", "Click a key, then press the new one · Esc cancels");
+
+    constructor(Rig: CameraRig, Brightness: { Get: () => number; Set: (Percent: number) => void }, Tilt: TiltSettings,
+                private readonly Keys: KeyBindings) {
+        // The tilt dial: the ring is the 45-degree limit, the dot where the face points within it.
+        const Svg = "http://www.w3.org/2000/svg";
+        const Dial = document.createElementNS(Svg, "svg");
+        Dial.setAttribute("viewBox", "-20 -20 40 40");
+        Dial.setAttribute("class", "hud-tilt-dial");
+        Dial.setAttribute("aria-hidden", "true");
+        const Shape = (Tag: string, Attributes: Record<string, string>) => {
+            const Made = document.createElementNS(Svg, Tag);
+            for (const [Key, Value] of Object.entries(Attributes)) Made.setAttribute(Key, Value);
+            Dial.append(Made);
+            return Made;
+        };
+        Shape("circle", { r: "17", class: "ring" });
+        Shape("line", { x1: "-17", y1: "0", x2: "17", y2: "0", class: "cross" });
+        Shape("line", { x1: "0", y1: "-17", x2: "0", y2: "17", class: "cross" });
+        this.TiltDot = Shape("circle", { r: "3.6", class: "dot" }) as SVGCircleElement;
+        this.Tilt.append(Dial, this.TiltWords);
+
         const Row = (Colour: string) => {
             const Line = Make("div", "score-row");
             const Name = Make("div", "score-name");
@@ -107,33 +135,88 @@ export class CourtOverlay {
             Shows.push(ShowOne);
             this.Controls.append(Row, Bar);
         }
-        this.Controls.append(Make("div", "hud-hint", `W A S D turn the face · up to ${CursorFollower.MostTilt}° in all · Q levels`),
-                             Button("RESET TO DEFAULTS", () => { Tilt.Reset(); Shows.forEach(Show => Show()); }));
+        this.Controls.append(Make("div", "hud-hint", `The face tilts up to ${CursorFollower.MostTilt}° in all.`),
+                             Button("RESET TILT", () => { Tilt.Reset(); Shows.forEach(Show => Show()); }));
+
+        // The keys: each action's key is a button; click it, then press the key to bind.
+        const KeyList = Make("div", "hud-keys");
+        for (const Action of KeyBindings.All()) {
+            const Key = Button("", () => this.StartRebinding(Action));
+            Key.classList.add("hud-key");
+            this.KeyButtons.set(Action, Key);
+            KeyList.append(Make("span", "", KeyBindings.Actions[Action].Name), Key);
+        }
+        this.Controls.append(Make("div", "hud-panel-heading hud-panel-section", "KEYS"), KeyList, this.KeyHint,
+                             Button("RESET KEYS", () => { this.Rebinding = null; Keys.Reset(); }));
         this.Controls.hidden = true;
 
         const Toggles = Make("div", "hud-row");
-        Toggles.append(Button("M  MATCH", () => this.OnMatch()),
+        Toggles.append(Button("TUTORIAL", () => this.OnTutorial()),
+                       Button("MATCH", () => this.OnMatch()),
                        Button("CONTROL SETTINGS", () => { this.Controls.hidden = !this.Controls.hidden; }),
                        Button("DISPLAY SETTINGS", () => { this.Display.hidden = !this.Display.hidden; }),
                        Button("CAMERA VIEWS", () => { this.Views.hidden = !this.Views.hidden; }));
         const BottomRight = Make("div", "hud-bottom-right");
         BottomRight.append(this.Views, this.Controls, this.Display, Toggles);
 
-        const Legend = Make("div", "hud-chip hud-legend",
-            "MOUSE  move racket   ·   DOUBLE-CLICK  toss to serve   ·   W / S  face down / up   ·   A / D  face right / left   ·   Q  level"
-            + "   ·   SPACE  next point   ·   [ / ]  slower / faster   ·   P  pause   ·   F  follow camera   ·   M  match");
+        const Legend = Make("div", "hud-chip hud-legend");
+        const ShowKeys = () => {
+            const L = (Action: KeyAction) => Keys.Label(Action);
+            Legend.textContent = `MOUSE  move racket   ·   DOUBLE-CLICK  toss to serve   ·   ${L("TiltDown")} / ${L("TiltUp")}  face down / up`
+                + `   ·   ${L("TiltRight")} / ${L("TiltLeft")}  face right / left   ·   ${L("Level")}  level   ·   ${L("NextPoint")}  next point`
+                + `   ·   ${L("Slower")} / ${L("Faster")}  slower / faster   ·   ${L("Pause")}  pause   ·   ${L("Follow")}  follow camera   ·   ${L("Match")}  match`;
+            for (const [Action, Key] of this.KeyButtons) Key.textContent = this.Rebinding === Action ? "PRESS A KEY" : Keys.Label(Action);
+        };
+        Keys.OnChange(ShowKeys);
+        this.ShowKeys = ShowKeys;
+        ShowKeys();
         this.Prompt.hidden = true;
         this.Root.append(TopLeft, Legend, this.Prompt, BottomRight);
         this.SetOpponent("CPU", "Computer");
     }
 
+    private ShowKeys: () => void = () => {};
+
+    private StartRebinding(Action: KeyAction): void {
+        this.Rebinding = this.Rebinding === Action ? null : Action;
+        this.KeyHint.textContent = this.Rebinding === null ? "Click a key, then press the new one · Esc cancels"
+            : `Press the new key for ${KeyBindings.Actions[Action].Name.toLowerCase()} · Esc cancels`;
+        this.ShowKeys();
+    }
+
+    /**
+     * Offered every key press first: while the player is choosing a key, this one is it (Esc
+     * cancels), and the press goes no further. False when no key is being chosen.
+     */
+    CaptureKey(Code: string): boolean {
+        if (this.Rebinding === null) return false;
+        const Action = this.Rebinding;
+        if (Code !== "Escape" && !this.Keys.Bind(Action, Code)) {
+            this.KeyHint.textContent = `${KeyBindings.LabelOf(Code)} is kept for the camera views: pick another key · Esc cancels`;
+            return true;
+        }
+        this.Rebinding = null;
+        this.KeyHint.textContent = Code === "Escape" ? "Click a key, then press the new one · Esc cancels"
+            : `${KeyBindings.Actions[Action].Name} is now ${KeyBindings.LabelOf(Code)}`;
+        this.ShowKeys();
+        return true;
+    }
+
     /** The ball's spin in words (SpinLine); called every frame, so the label changes only when the words do. */
     ShowSpin(Line: string): void { if (this.Spin.textContent !== Line) this.Spin.textContent = Line; }
 
-    /** The game speed, or that it is paused, set by the game loop when either changes. */
-    /** The racket face's tilt (TiltLine); called every frame, so the label changes only when the words do. */
-    ShowTilt(Line: string): void { if (this.Tilt.textContent !== Line) this.Tilt.textContent = Line; }
+    /**
+     * The racket face's tilt: its words (TiltLine), and the dial's dot at the leans Right and Up
+     * (each -1 to 1, together within the ring). Called every frame, so the page changes only when they do.
+     */
+    ShowTilt(Line: string, Right: number, Up: number): void {
+        if (this.TiltWords.textContent !== Line) this.TiltWords.textContent = Line;
+        const X = (17 * Right).toFixed(1), Y = (-17 * Up).toFixed(1);
+        if (this.TiltDot.getAttribute("cx") !== X) this.TiltDot.setAttribute("cx", X);
+        if (this.TiltDot.getAttribute("cy") !== Y) this.TiltDot.setAttribute("cy", Y);
+    }
 
+    /** The game speed, or that it is paused, set by the game loop when either changes. */
     ShowSpeed(Line: string): void { this.Speed.textContent = Line; }
 
     /**
@@ -153,6 +236,8 @@ export class CourtOverlay {
     ShowDisplaySettings(): void { this.Display.hidden = false; }
 
     SetOnMatch(Action: () => void): void { this.OnMatch = Action; }
+
+    SetOnTutorial(Action: () => void): void { this.OnTutorial = Action; }
 
     ToggleVisible(): void { this.Root.hidden = !this.Root.hidden; }
 
