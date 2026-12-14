@@ -106,7 +106,7 @@ export class Tutorial {
         {
             Kind: "Chopping", Title: "CHOPPING", Line: "Pull back as you hit for backspin", Goal: "Chop 2 balls",
             How: () => "A chop cuts under the ball and sends it back slow, with heavy backspin. Let the ball bounce and come to your paddle, "
-                + "then pull the mouse down the screen, back toward you, just as the paddle meets it. "
+                + "then pull the mouse down the screen, back toward you, just as the paddle meets it: the paddle cuts down and under the ball. "
                 + "The harder you pull, the more backspin and the deeper it floats. SPIN (top left) shows how much.",
         },
     ];
