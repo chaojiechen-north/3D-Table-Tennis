@@ -153,7 +153,10 @@ only for JavaFX's flipped, scaled space). Never hard-code a size in scene code; 
    is not a racket running from the ball but a chop: the contact meets a racket cutting down at `Swing.Cut`
    (the pull on the same saturating curve), so it backspins even with `?assist=off`. The racket remembers its
    strongest pull for `CursorFollower.ChopMemory` (2 × `Swing.Smoothing`, owner: "touch times 2x"): while it is
-   not pushing forward, `Stroke()` carries that pull, so a flick just ended still chops.
+   not pushing forward, `Stroke()` carries that pull, so a flick just ended still chops. And a pull back never runs
+   from the ball: while `Rally` says a bounced ball is within `Rally.CutReach` (0.4 m) and coming (`Cutting`), the
+   racket holds where it was and the pull is read as the cut; once the ball has gone it follows through
+   (`CutFollow`), dropping `CutDrop` × the pull below where it was (owner: on screen, back looks like down).
 6. `ShotAssist` replaces the struck ball after a player hit (on by default).
 7. The aim help (`Rally.AimPlayer`, off by default, `?aimhelp=0.8`) turns the untouched face toward
    `Aiming.FaceToward`'s face as a bounced ball comes within 0.8 m.

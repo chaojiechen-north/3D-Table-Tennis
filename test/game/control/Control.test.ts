@@ -270,3 +270,36 @@ test("ASlideAcrossIsMostlyFootworkAndUpAndDownPassWhole", () => {
     expect(Near(Met.Y, 1.5, 1e-12), "upward").toBe(true);
     expect(Near(Met.Z, 0, 1e-12), "forward").toBe(true);
 });
+
+/**
+ * The owner (December 2026): a chop goes down, and from the camera a pull back after touching the
+ * ball looks like the racket going down and below it. With a ball about to arrive (Cutting), a
+ * 10 cm pull back over 50 ms holds the racket where it was (within a centimetre, along and up),
+ * and the ball would meet it as a cut (Swing.Cut of at least 1 m/s); once the ball has gone, the
+ * follow-through drops it at least 8 cm below where it was, still at its depth. With no ball
+ * coming, the same pull steps the racket back 10 cm and does not drop it.
+ */
+test("APullBackAsTheBallArrivesCutsDownAndBelowIt", () => {
+    const Facing = new Vec3(0, 0, -1);
+    const Pulled = (Cut: boolean) => {
+        const Hand = new CursorFollower(Start);
+        for (let Step = 0; Step < 200; Step++) Hand.Advance(FixedClock.Step);   // settled at rest
+        Hand.Cutting(Cut);
+        const Steps = Math.round(0.05 / FixedClock.Step);
+        for (let Step = 1; Step <= Steps; Step++) {
+            Hand.AimAt(Start.Plus(new Vec3(0, 0, 0.1 * Step / Steps)));
+            Hand.Advance(FixedClock.Step);
+        }
+        const AtContact = Hand.Pose().Centre, Cut0 = Swing.Cut(Hand.Stroke(), Facing);
+        Hand.Cutting(false);
+        for (let Step = 0; Step < Math.round(CursorFollower.CutFollow / FixedClock.Step); Step++) Hand.Advance(FixedClock.Step);
+        return { AtContact, Cut: Cut0, After: Hand.Pose().Centre };
+    };
+    const Chop = Pulled(true), Step = Pulled(false);
+    const Held = Near(Chop.AtContact.Z, Start.Z, 0.01) && Near(Chop.AtContact.Y, Start.Y, 0.01);
+    const Below = Start.Y - Chop.After.Y >= 0.08 && Near(Chop.After.Z, Start.Z, 0.01);
+    const SteppedBack = Near(Step.After.Z, Start.Z + 0.1, 0.01) && Near(Step.After.Y, Start.Y, 0.01);
+    Check(Held && Chop.Cut >= 1 && Below && SteppedBack,
+          `cutting: at contact z ${F(Chop.AtContact.Z, 3)} y ${F(Chop.AtContact.Y, 3)} (from ${F(Start.Z, 3)}, ${F(Start.Y, 3)}), cut ${F(Chop.Cut, 2)} m/s, `
+          + `then z ${F(Chop.After.Z, 3)} y ${F(Chop.After.Y, 3)}; no ball: z ${F(Step.After.Z, 3)} y ${F(Step.After.Y, 3)}`);
+});

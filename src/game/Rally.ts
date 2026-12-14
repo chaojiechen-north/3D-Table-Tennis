@@ -68,6 +68,13 @@ export class Rally {
     /** TUNED: how long a dead ball lies before the next feed, and the wait before the first. */
     static readonly FeedDelay = 1.0;
 
+    /**
+     * TUNED: how near, m along the way the player faces, a bounced ball coming at their racket must
+     * be before a pull back cuts down at it (CursorFollower.Cutting) rather than steps back: about
+     * the last tenth of a second of an ordinary return's approach.
+     */
+    static readonly CutReach = 0.4;
+
     /** Beyond these the ball has left the hall, m. */
     private static readonly FarX = 4;
     private static readonly FarZ = 6;
@@ -332,6 +339,11 @@ export class Rally {
         // With the ball in their hand the player stands behind their end line, the ball HandAhead in
         // front of the racket wherever they move across; once it is tossed, they may swing through it.
         this.Player.HoldBehind(this.Held && this.InHand === "Near" ? Rally.ServeStance(this.Player.Looking()) : null);
+        // The chop's cut: a bounced ball coming at the racket and about to reach it.
+        const Facing = this.Player.Looking();
+        const Ahead = this.Ball.Position.Minus(PlayerFrom).Dot(Facing);
+        const Coming = this.Ball.Velocity.Dot(Facing) < 0;
+        this.Player.Cutting(!this.Held && this.Umpire.Awaiting("Near") && Coming && Ahead < Rally.CutReach && Ahead > -2 * BallSpec.Radius);
         this.AimPlayer(Seconds);
         this.Player.Advance(Seconds);
         const PlayerTo = this.Player.Pose();
