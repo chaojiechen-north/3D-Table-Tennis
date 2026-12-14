@@ -106,11 +106,13 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
   holds the views, orbit/zoom and the follow camera. `input/` maps the mouse (`CursorRay`) and the
   face keys to the racket through the player's `KeyBindings` (every action's key, rebindable in Control
   settings, kept in localStorage; `1`-`8` and Esc are reserved). `CourtOverlay` is the HUD (score, call,
-  spin, the tilt dial and angle out of 45°, Control/Display settings), `Tutorial` the first-run how-to-play
-  guide, mostly serving (owner: "everyone was like how do you do this"); its steps advance on what the player
-  does, it gives them every serve while teaching it (`SetFixedServer`), coaches faults from the referee's call
-  (`Tutorial.Coach`), and ends with a fresh match (`?tutorial` forces it, `?tutorial=off` hides it). Players get
-  no speed control while the game is in development: `[`/`]`, the speed readout and `?speed=` need `?dev`.
+  spin, the tilt dial and angle out of 45°, Control/Display settings), `Tutorial` the first-run training (after the owner's reference recording): lessons MOVING, SERVING, RETURNS,
+  AIMING, each a card over the held court (`GameLoop.SetHeld`) where `scene/GhostDemo` acts out the stroke, then a
+  goal bar ("Serve 2 balls") judged per point (`Tutorial.Judge`, `Coach`, `CoachReturn`). Its limits: a fresh rally
+  per lesson against `game/Bystander` (never returns, so each attempt ends in a point), serves all the player's or
+  only the warm-up feed (`Rally.SetFeeds`), no score (`CourtOverlay.SetTraining`), match and next-point keys off.
+  `?tutorial` forces it, `?tutorial=off` hides it. Players get no speed control while the game is in development:
+  `[`/`]`, the speed readout and `?speed=` need `?dev`.
   `MatchPage` hosts or joins. `scene/` holds
   the geometry and materials; it only reads game state.
 

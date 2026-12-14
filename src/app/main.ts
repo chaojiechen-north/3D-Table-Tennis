@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { Vec3 } from "../engine/math/Vec3";
 import { CursorFollower } from "../game/control/CursorFollower";
 import { ReachEnvelope } from "../game/control/ReachEnvelope";
+import { Bystander } from "../game/Bystander";
 import { Opponent } from "../game/Opponent";
 import { Rally } from "../game/Rally";
 import { RemoteRacket } from "../game/RemoteRacket";
@@ -155,23 +156,33 @@ Hud.SetOnMatch(() => { Racket.ReleaseAll(); Page.Open(); });
 
 // The tutorial: once on a new browser (not for scripted checks that pin the racket or the ball),
 // and again from its button. "?tutorial" shows it every time, "?tutorial=off" never.
+// While training, the HUD shows only what the lesson needs and the match and next-point keys are off.
+let Training = false;
 const Guide = new Tutorial(Keys, {
-    // The serving steps give the player every serve, starting a new point now if it is not already theirs.
-    ServeFrom: End => {
-        if (Loop.Online()) return;
-        const Now = Loop.Current();
-        Now.SetFixedServer(End);
-        if (End !== null && Now.Server() !== End) Now.FeedNow();
+    Begin: Kind => {
+        // The training partner never returns the ball, so each attempt ends on its own landing.
+        const Lesson = Configured(new Rally(Hand, new Bystander()));
+        if (Kind === "Returns" || Kind === "Aiming") {
+            Lesson.SetServing(false);
+            Lesson.SetFeeds(0);   // only the plain warm-up ball
+        } else {
+            Lesson.SetServing(true);
+            Lesson.SetFixedServer("Near");   // every serve the player's (and the ball in hand while they learn to move)
+            Lesson.FeedNow();                // the ball in their hand already when the lesson starts
+        }
+        Loop.SetGame(Lesson);
     },
-    FreshMatch: () => { if (!Loop.Online()) BackToPractice(); },
+    Hold: On => Loop.SetHeld(On),
+    Demo: Kind => World.Ghost.Show(Kind),
+    Zone: Aim => World.Ghost.ShowZone(Aim),
+    Training: On => { Training = On; Racket.ReleaseAll(); Hud.SetTraining(On); },
+    Finish: () => { if (!Loop.Online()) BackToPractice(); },
 });
 document.getElementById("ui")!.append(Guide.Root);
 Hud.SetOnTutorial(() => { if (!Loop.Online()) Guide.Open(); });
 Loop.SetOnFrame(() => {
     if (!Guide.IsOpen()) return;
-    const At = Hand.Pose().Centre, Now = Loop.Current();
-    Guide.Watch({ RacketX: At.X, RacketZ: At.Z, TiltDegrees: Hand.TiltDegrees().Total, PlayerHits: Loop.PlayerHits(),
-                  Server: Now.Server(), AwaitingToss: Now.AwaitingToss(), ServiceInFlight: Now.ServiceInFlight(), LastPoint: Now.LastPoint() });
+    Guide.Watch({ RacketX: Hand.Pose().Centre.X, LastPoint: Loop.Current().LastPoint(), FarLanding: Loop.FarLandingSinceHit() });
 });
 const TutorialOption = Options.get("tutorial");
 if (TutorialOption === "" || (TutorialOption !== "off" && Aim === null && HeldBall === null && Guide.FirstTime())) Guide.Open();
@@ -190,8 +201,8 @@ window.addEventListener("keydown", Event => {
         case "ResetCamera": Rig.Reset(); return;
         case "HideUi": Hud.ToggleVisible(); return;
         // In a match the host puts every ball in play, so the next point on demand is practice only.
-        case "NextPoint": if (!Loop.Online()) Loop.Current().FeedNow(); Event.preventDefault(); return;
-        case "Match": Event.preventDefault(); Racket.ReleaseAll(); Page.Open(); return;
+        case "NextPoint": if (!Loop.Online() && !Training) Loop.Current().FeedNow(); Event.preventDefault(); return;
+        case "Match": Event.preventDefault(); if (Training) return; Racket.ReleaseAll(); Page.Open(); return;
         case "Slower": if (Dev) Loop.StepSpeed(-1); return;
         case "Faster": if (Dev) Loop.StepSpeed(+1); return;
         case "Pause": Loop.TogglePause(); return;

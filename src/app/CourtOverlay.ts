@@ -36,6 +36,8 @@ export class CourtOverlay {
     private readonly Board = Make("div", "score");
     private readonly Cells: Record<Side, { Name: HTMLElement; Games: HTMLElement; Points: HTMLElement; Serve: HTMLElement }>;
     private readonly Prompt = Make("div", "hud-chip hud-prompt");
+    private readonly Legend = Make("div", "hud-chip hud-legend");
+    private readonly BottomRight = Make("div", "hud-bottom-right");
     private ShownServer: Side | null = null;
     private readonly Display = Make("div", "hud-panel");
     private readonly Controls = Make("div", "hud-panel");
@@ -157,10 +159,10 @@ export class CourtOverlay {
                        Button("CONTROL SETTINGS", () => { this.Controls.hidden = !this.Controls.hidden; }),
                        Button("DISPLAY SETTINGS", () => { this.Display.hidden = !this.Display.hidden; }),
                        Button("CAMERA VIEWS", () => { this.Views.hidden = !this.Views.hidden; }));
-        const BottomRight = Make("div", "hud-bottom-right");
+        const BottomRight = this.BottomRight;
         BottomRight.append(this.Views, this.Controls, this.Display, Toggles);
 
-        const Legend = Make("div", "hud-chip hud-legend");
+        const Legend = this.Legend;
         const ShowKeys = () => {
             const L = (Action: KeyAction) => Keys.Label(Action);
             Legend.textContent = `MOUSE  move racket   ·   DOUBLE-CLICK  toss to serve   ·   ${L("TiltDown")} / ${L("TiltUp")}  face down / up`
@@ -247,6 +249,14 @@ export class CourtOverlay {
     SetOnMatch(Action: () => void): void { this.OnMatch = Action; }
 
     SetOnTutorial(Action: () => void): void { this.OnTutorial = Action; }
+
+    /**
+     * Training on: the HUD comes down to what a lesson needs (the tilt and spin, and the serve
+     * prompt); the score, the call, the controls legend and the buttons go until it ends.
+     */
+    SetTraining(On: boolean): void {
+        this.Board.hidden = this.Call.hidden = this.Legend.hidden = this.BottomRight.hidden = On;
+    }
 
     ToggleVisible(): void { this.Root.hidden = !this.Root.hidden; }
 

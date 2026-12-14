@@ -47,11 +47,14 @@ export class Feeder {
 
     private NextIndex = 0;
 
+    /** Only is the one drill fed every time (an index into Drills), or null to go through them all in turn. */
+    constructor(private readonly Only: number | null = null) {}
+
     /** The next drill's ball, as it leaves the hold. */
-    Next(): BallState { const All = Feeder.Launches(); return All[this.NextIndex++ % All.length]; }
+    Next(): BallState { const All = Feeder.Launches(); return All[this.Only ?? this.NextIndex++ % All.length]; }
 
     /** Which drill the next ball will be. */
-    Upcoming(): Feed { return Feeder.Drills[this.NextIndex % Feeder.Drills.length]; }
+    Upcoming(): Feed { return Feeder.Drills[this.Only ?? this.NextIndex % Feeder.Drills.length]; }
 
     /** The warm-up feed, as it leaves the hold: the plain ball an online rally starts with while there are no serves. */
     static WarmUp(): BallState { return Feeder.Launches()[0]; }

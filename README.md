@@ -73,7 +73,7 @@ Scroll wheel | Zoom
 
 These are the default keys. **CONTROL SETTINGS**, in the bottom right corner, lets you change any of them (click a key, then press the new one; the camera views stay on `1` to `8`), along with how the face keys tilt the paddle. Your keys and settings are kept in your browser.
 
-**Tutorial.** The first time you open the game, a short tutorial shows you how to play, above all how to serve: moving and tilting the paddle, then tossing, striking the ball as it falls, landing it on the other side, aiming and spinning it, and returning the computer's serve. Each step moves on as soon as you've done it, and a faulted serve is explained with what to try next. While you learn to serve, every serve is yours. The **TUTORIAL** button in the bottom right corner plays it again.
+**Training.** The first time you open the game, a short training teaches you how to play in four lessons: **moving**, **serving**, **returns** and **aiming**. Each lesson opens with a card where a see-through paddle shows the right way to do it; press **START** and reach the goal at the top (serve 2 balls, return 2 balls, hit 2 target zones). Your partner in training never returns the ball, so each try ends on its own landing: you get praise for a good one and a tip for a miss, and **SHOW ME** plays the demo again. The **TUTORIAL** button in the bottom right corner plays the training again.
 
 The player camera follows the rally: it moves in after your shot, widens as the ball comes back, and pans a little with the ball. Rotating or zooming the camera stops this, and `1` or `R` brings it back. **DISPLAY SETTINGS**, in the bottom right corner, sets the court's brightness.
 

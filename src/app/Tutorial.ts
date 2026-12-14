@@ -1,286 +1,358 @@
-import { CursorFollower } from "../game/control/CursorFollower";
+import { Vec3 } from "../engine/math/Vec3";
 import { Point } from "../game/Referee";
-import { Side } from "../game/Side";
 import { KeyBindings } from "./input/KeyBindings";
+import { DemoKind, Zone } from "./scene/GhostDemo";
 
-/** What the tutorial watches each frame: the racket, its tilt, the player's hits, and where the service stands. */
+/** What the tutorial watches each frame. */
 export interface TutorialState {
     readonly RacketX: number;
-    readonly RacketZ: number;
-    readonly TiltDegrees: number;
-    readonly PlayerHits: number;
-    /** Whose serve the rally in progress (or about to start) is; null while balls are fed. */
-    readonly Server: Side | null;
-    /** The player holds the ball and has yet to toss it. */
-    readonly AwaitingToss: boolean;
-    /** A service is under way: tossed or struck, and not yet good, a let or a fault. */
-    readonly ServiceInFlight: boolean;
-    /** The referee's last call, compared by identity: a new one is a new call. */
+    /** The referee's last call, compared by identity: a new one ends an attempt. */
     readonly LastPoint: Point | null;
+    /** Where the player's last shot first landed on the far court; null if it hasn't. */
+    readonly FarLanding: Vec3 | null;
 }
 
-/** What the tutorial asks of the game: who serves while it runs (null for the usual order), and a fresh match when it ends. */
+/** What the tutorial asks of the game. */
 export interface TutorialHooks {
-    ServeFrom(End: Side | null): void;
-    FreshMatch(): void;
+    /** A fresh training rally for the lesson: a partner that never returns, and the lesson's balls (serves in hand, or plain feeds). */
+    Begin(Lesson: DemoKind): void;
+    /** Holds the rally still while a lesson is shown, or lets it run. */
+    Hold(On: boolean): void;
+    /** The ghost acting out a lesson, or none. */
+    Demo(Kind: DemoKind | null): void;
+    /** The aiming target on the far court, or none. */
+    Zone(Aim: Zone | null): void;
+    /** Training on (the HUD down to what the lesson needs, the match and next-point keys off) or off. */
+    Training(On: boolean): void;
+    /** After training: a fresh match against the computer. */
+    Finish(): void;
 }
 
-/** The player's progress within one step, counted from the frame the step began. */
-interface Counts {
-    Travel: number;
-    MostTilt: number;
-    Tosses: number;
-    Strikes: number;
-    GoodServes: number;
-    Returns: number;
-}
-
-interface TutorialStep {
+interface Lesson {
+    readonly Kind: DemoKind;
     readonly Title: string;
-    /** Who serves during the step: "Near" keeps the ball coming to the player's hand, "Far" to the computer's. */
-    readonly Server?: Side;
-    /** The step's words, naming the player's own keys. */
-    Body(Keys: KeyBindings, Now: TutorialState): string;
-    /** True once the player has done what the step asks; a step without it waits for its button. */
-    Done?(Seen: Counts, Now: TutorialState): boolean;
+    /** The one line under the title, as the reference's lesson cards put it. */
+    readonly Line: string;
+    /** How to do it, in a sentence or two, naming the player's keys. */
+    How(Keys: KeyBindings): string;
+    /** The goal bar's words. */
+    readonly Goal: string;
 }
 
 /**
- * The first-run tutorial (owner, Dec 2026): how to play, and above all how to serve, since that is
- * what new players asked about. A card at the top of the court walks them through moving and
- * tilting the paddle, then the serve one part at a time (toss, strike it falling, land it, aim
- * and spin it), then returning the computer's serve. Each step moves on by itself once they have
- * done it; a faulted serve is explained in plain words from the referee's call. While the serving
- * steps run, the player serves every point. It never pauses the game. It shows once on a new
- * browser and again from the TUTORIAL button; "?tutorial=off" keeps it away, "?tutorial" shows
- * it every time. Speed controls are left out: they are for development, not for players.
+ * The tutorial as training (owner, Dec 2026: "put limitations on it and then guide them for it and
+ * show a correct way on how to do it", after a reference recording): four short lessons, MOVING,
+ * SERVING, RETURNS and AIMING. Each opens on a card over the held court, where a see-through ghost
+ * paddle acts out the stroke the right way; START hands over, and a goal bar at the top counts two
+ * successes ("Serve 2 balls"), with praise for each and a plain tip for each miss. The limits keep
+ * it a lesson: the far end never returns the ball, so each attempt ends on its own landing; there
+ * is no score; the serving lesson's serves are all the player's and the other lessons' balls are
+ * all the plain warm-up feed; the match and next-point keys are off. Speed control is not taught:
+ * it is for development. It shows once on a new browser and again from the TUTORIAL button;
+ * "?tutorial=off" keeps it away, "?tutorial" shows it every time.
  */
 export class Tutorial {
     readonly Root = document.createElement("div");
 
-    /** TUNED: metres of racket travel that count as having moved it around. */
-    private static readonly Travel = 0.6;
+    /** Successes each lesson asks for, as the reference's "Serve 2 balls". */
+    static readonly Needed = 2;
 
-    /** TUNED: degrees of tilt that count as having tried the face keys. */
-    private static readonly TiltTried = 15;
+    /** TUNED: how far either way the paddle must reach to count as having moved to that side, m. */
+    static readonly Reach = 0.35;
 
-    /** ms the tick shows before the next step, so the player sees they did it. */
-    private static readonly Pause = 900;
+    /** The aiming lesson's targets on the far court, in turn: the player's right half, then their left (the player faces -Z, so right is +X). */
+    static readonly Zones: readonly Zone[] = [
+        { X0: 0.1, X1: 0.7, Z0: -1.25, Z1: -0.35 },
+        { X0: -0.7, X1: -0.1, Z0: -1.25, Z1: -0.35 },
+    ];
+
+    private static readonly Praise = ["NICE!", "GREAT!", "PERFECT!", "EXCELLENT!"];
+
+    /** ms the last success shows before the next lesson's card. */
+    private static readonly Between = 1400;
 
     private static readonly DoneKey = "tutorialDone";
 
-    private static readonly Steps: TutorialStep[] = [
+    static readonly Lessons: readonly Lesson[] = [
         {
-            Title: "Move your paddle",
-            Body: () => "Move the mouse: your paddle follows it around your end of the table. Sweep it left and right.",
-            Done: Seen => Seen.Travel >= Tutorial.Travel,
+            Kind: "Moving", Title: "MOVING", Line: "Move the mouse to move your paddle", Goal: "Reach both sides",
+            How: () => "Your paddle follows the mouse around your end of the table. Move it all the way left, then all the way right.",
         },
         {
-            Title: "Tilt the face",
-            Body: Keys => `Tap or hold ${Keys.Label("TiltRight")} / ${Keys.Label("TiltLeft")} to turn the face right / left, `
-                + `${Keys.Label("TiltDown")} / ${Keys.Label("TiltUp")} to turn it down / up (the dial, top left, goes up to ${CursorFollower.MostTilt}°). `
-                + `Then press ${Keys.Label("Level")} to level it again. Hitting the ball levels it too.`,
-            Done: (Seen, Now) => Seen.MostTilt >= Tutorial.TiltTried && Now.TiltDegrees < 0.5,
+            Kind: "Serving", Title: "SERVING", Line: "Toss, then swipe forward as the ball falls", Goal: "Serve 2 balls",
+            How: () => "The ball rests in your hand. Double-click to toss it up. As it starts to drop, push the mouse up the screen "
+                + "so the paddle moves forward through the ball. It bounces on your side, then must land on theirs.",
         },
         {
-            Title: "Serving 1 of 4: toss the ball",
-            Server: "Near",
-            Body: (_Keys, Now) => Now.AwaitingToss
-                ? "It's your serve. The ball rests in your hand, just in front of your paddle. Double-click anywhere on the court to toss it straight up."
-                : "The ball is coming back to your hand for your serve…",
-            Done: Seen => Seen.Tosses >= 1,
+            Kind: "Returns", Title: "RETURNS", Line: "Hit the ball after it bounces", Goal: "Return 2 balls",
+            How: () => "Let the ball bounce on your side: your paddle rises to meet it. Then swipe forward through it, toward the net.",
         },
         {
-            Title: "Serving 2 of 4: hit it as it falls",
-            Server: "Near",
-            Body: (_Keys, Now) => (Now.AwaitingToss ? "Double-click to toss. " : "")
-                + "Watch the ball rise and stop. As it starts to drop, push the mouse forward (up the screen) "
-                + "so the paddle moves through the ball toward the net. Hitting it while it's still going up is a fault.",
-            Done: Seen => Seen.Strikes >= 1,
-        },
-        {
-            Title: "Serving 3 of 4: land it on their side",
-            Server: "Near",
-            Body: (_Keys, Now) => (Now.AwaitingToss ? "Double-click to toss, then push through it as it falls. " : "")
-                + "A serve bounces once on your side, then must clear the net and bounce on theirs. "
-                + "The game makes the first bounce land on your side; how far it goes after that is your push: "
-                + "too gentle stays on your side, too hard flies long.",
-            Done: Seen => Seen.GoodServes >= 1,
-        },
-        {
-            Title: "Serving 4 of 4: aim and spin",
-            Server: "Near",
-            Body: Keys => "The ball goes the way your paddle moves: push up and to the left to serve left, up and to the right to serve right. "
-                + `${Keys.Label("TiltRight")} / ${Keys.Label("TiltLeft")} add more aim. Brush across the ball as you push for sidespin, and watch it curve. `
-                + "Land two more serves.",
-            Done: Seen => Seen.GoodServes >= 2,
-        },
-        {
-            Title: "Return their serve",
-            Server: "Far",
-            Body: () => "Now the computer serves. Let the ball bounce on your side (your paddle rises to meet it), "
-                + "then swing through it toward the net, the same as a serve: the way you swing is the way it goes.",
-            Done: Seen => Seen.Returns >= 1,
-        },
-        {
-            Title: "You're ready",
-            Body: () => "That's the game: first to 11, best of 5, serves change every 2 points. "
-                + "Press FINISH to start a fresh match. The TUTORIAL button (bottom right) plays this again.",
+            Kind: "Aiming", Title: "AIMING", Line: "Swipe towards the target", Goal: "Hit 2 zones",
+            How: Keys => "The ball goes the way your paddle moves. Swipe forward and toward the glowing zone to land the ball in it. "
+                + `${Keys.Label("TiltRight")} / ${Keys.Label("TiltLeft")} turn the face for a little more aim.`,
         },
     ];
 
-    private readonly Heading = document.createElement("div");
-    private readonly Title = document.createElement("div");
-    private readonly Body = document.createElement("div");
-    private readonly Tip = document.createElement("div");
-    private readonly Next = document.createElement("button");
+    private readonly Intro = Tutorial.Make("div", "training-intro");
+    private readonly IntroStep = Tutorial.Make("div", "training-step");
+    private readonly IntroTitle = Tutorial.Make("div", "training-title");
+    private readonly IntroLine = Tutorial.Make("div", "training-line");
+    private readonly IntroHow = Tutorial.Make("div", "training-how");
+    private readonly Bar = Tutorial.Make("div", "training-bar");
+    private readonly BarGoal = Tutorial.Make("div", "training-goal");
+    private readonly Pips = Tutorial.Make("div", "training-pips");
+    private readonly Tip = Tutorial.Make("div", "training-tip");
+    private readonly Cheer = Tutorial.Make("div", "training-cheer");
+    private readonly Congrats = Tutorial.Make("div", "training-intro training-congrats");
+
     private Index = 0;
-    private Seen: Counts = Tutorial.Nothing();
-    private Last: TutorialState | null = null;
+    private Progress: boolean[] = [];
+    private Misses = 0;
+    private Playing = false;
     private Finishing = false;
+    private Cheers = 0;
+    private Last: TutorialState | null = null;
+    private CheerTimer = 0;
 
     constructor(private readonly Keys: KeyBindings,
                 private readonly Hooks: TutorialHooks,
                 private readonly Store: Pick<Storage, "getItem" | "setItem"> | null = Tutorial.Browser()) {
-        this.Root.className = "tutorial";
+        this.Root.className = "training";
         this.Root.setAttribute("role", "dialog");
-        this.Root.setAttribute("aria-label", "Tutorial");
-        this.Heading.className = "tutorial-heading";
-        this.Title.className = "tutorial-title";
-        this.Body.className = "tutorial-body";
-        this.Tip.className = "tutorial-tip";
+        this.Root.setAttribute("aria-label", "Training");
+
+        const IntroCard = Tutorial.Make("div", "training-card");
+        const IntroRow = Tutorial.Make("div", "training-row");
+        IntroRow.append(Tutorial.Button("SKIP TRAINING", () => this.Close(), "training-quiet"), Tutorial.Button("START", () => this.Play()));
+        IntroCard.append(this.IntroStep, this.IntroTitle, this.IntroLine, this.IntroHow,
+                         Tutorial.Make("div", "training-watch", "Watch the see-through paddle: that's the right way to do it."), IntroRow);
+        this.Intro.append(IntroCard);
+
+        const BarRow = Tutorial.Make("div", "training-row");
+        BarRow.append(Tutorial.Button("SHOW ME", () => this.ShowLesson(), "training-quiet"), Tutorial.Button("SKIP TRAINING", () => this.Close(), "training-quiet"));
+        const BarTop = Tutorial.Make("div", "training-bar-top");
+        BarTop.append(this.BarGoal, this.Pips);
+        this.Bar.append(BarTop, this.Tip, BarRow);
         this.Tip.setAttribute("role", "status");
-        const Row = document.createElement("div");
-        Row.className = "tutorial-row";
-        const Skip = Tutorial.Button("SKIP TUTORIAL", () => this.Close());
-        this.Next.className = "hud-button";
-        this.Next.type = "button";
-        this.Next.tabIndex = -1;
-        this.Next.addEventListener("click", Event => { (Event.currentTarget as HTMLElement).blur(); this.Advance(false); });
-        Row.append(Skip, this.Next);
-        this.Root.append(this.Heading, this.Title, this.Body, this.Tip, Row);
+
+        const CongratsCard = Tutorial.Make("div", "training-card");
+        CongratsCard.append(Tutorial.Make("div", "training-step", "TRAINING COMPLETE"), Tutorial.Make("div", "training-title", "CONGRATS"),
+                            Tutorial.Make("div", "training-line", "You can move, serve, return and aim."),
+                            Tutorial.Make("div", "training-how", "Now play a real match against the computer: first to 11, best of 5, serves change every 2 points. "
+                                + "The TUTORIAL button (bottom right) plays this training again."));
+        const CongratsRow = Tutorial.Make("div", "training-row");
+        CongratsRow.append(Tutorial.Button("PLAY A MATCH", () => this.Close()));
+        CongratsCard.append(CongratsRow);
+        this.Congrats.append(CongratsCard);
+
+        this.Root.append(this.Intro, this.Bar, this.Cheer, this.Congrats);
         this.Root.hidden = true;
-        Keys.OnChange(() => this.Show());
+        Keys.OnChange(() => { if (this.IsOpen()) this.Describe(); });
     }
 
-    /** True if this browser has not finished or skipped the tutorial yet. */
+    /** True if this browser has not finished or skipped the training yet. */
     FirstTime(): boolean {
         try { return this.Store?.getItem(Tutorial.DoneKey) !== "1"; } catch { return false; }
     }
 
     IsOpen(): boolean { return !this.Root.hidden; }
 
-    /** From the first step. */
+    /** From the first lesson. */
     Open(): void {
-        this.Index = 0;
         this.Root.hidden = false;
-        this.Enter();
+        this.Hooks.Training(true);
+        this.Index = 0;
+        this.Begin();
     }
 
-    /** Closes it, gives the serve back to the usual order with a fresh match, and it won't open by itself again on this browser. */
+    /** Ends the training (finished or skipped) with a fresh match; it won't open by itself again on this browser. */
     Close(): void {
         if (!this.IsOpen()) return;
         this.Root.hidden = true;
-        this.Hooks.ServeFrom(null);
-        this.Hooks.FreshMatch();
+        this.Playing = false;
+        this.Hooks.Demo(null);
+        this.Hooks.Zone(null);
+        this.Hooks.Hold(false);
+        this.Hooks.Training(false);
+        this.Hooks.Finish();
         try { this.Store?.setItem(Tutorial.DoneKey, "1"); } catch { /* shown again next time */ }
     }
 
-    /** Called once a frame with what the player is doing; a step they have done moves on by itself. */
+    /** Called once a frame with what the player is doing: each attempt is judged as it ends. */
     Watch(Now: TutorialState): void {
-        if (!this.IsOpen()) return;
+        if (!this.IsOpen() || !this.Playing) return;
         const Was = this.Last;
         this.Last = Now;
-        if (Was === null) { this.Show(); return; }
-        const Seen = this.Seen;
-        Seen.Travel += Math.hypot(Now.RacketX - Was.RacketX, Now.RacketZ - Was.RacketZ);
-        Seen.MostTilt = Math.max(Seen.MostTilt, Now.TiltDegrees);
-        const Hit = Now.PlayerHits > Was.PlayerHits;
-        if (Was.AwaitingToss && !Now.AwaitingToss) { Seen.Tosses++; this.SetTip(""); }
-        // A strike that leaves the service going is a legal one: a fault would have ended it.
-        if (Hit && Now.Server === "Near" && Now.ServiceInFlight) Seen.Strikes++;
-        // The service ending with no call is a good one: it bounced on the receiver's court.
-        if (Was.ServiceInFlight && !Now.ServiceInFlight && Now.LastPoint === Was.LastPoint && Now.Server === "Near") {
-            Seen.GoodServes++;
-            this.SetTip("Good serve!", true);
+        if (Was === null || this.Finishing) return;
+        const Kind = Tutorial.Lessons[this.Index].Kind;
+        if (Kind === "Moving") {
+            if (Now.RacketX < -Tutorial.Reach && !this.Progress[0]) this.Succeed(0);
+            if (Now.RacketX > Tutorial.Reach && !this.Progress[1]) this.Succeed(1);
+            return;
         }
-        if (Hit && Now.Server === "Far" && !Now.ServiceInFlight) Seen.Returns++;
-        if (Now.LastPoint !== Was.LastPoint && Now.LastPoint !== null && Was.ServiceInFlight && Now.Server === "Near")
-            this.SetTip(Tutorial.Coach(Now.LastPoint));
-        if (Was.AwaitingToss !== Now.AwaitingToss) this.Show();
-        const Step = Tutorial.Steps[this.Index];
-        if (!this.Finishing && Step.Done?.(Seen, Now)) {
-            this.Finishing = true;
-            // The next step counts from now, not from when its card shows: a toss struck during the
-            // pause still counts for "hit it as it falls".
-            this.Seen = Tutorial.Nothing();
-            this.Root.classList.add("tutorial-done");
-            window.setTimeout(() => this.Advance(true), Tutorial.Pause);
-        }
+        if (Now.LastPoint === Was.LastPoint || Now.LastPoint === null) return;
+        const Verdict = Tutorial.Judge(Kind, Now.LastPoint, Now.FarLanding, this.Zone());
+        if (Verdict === null) this.Succeed(this.Progress.indexOf(false));
+        else this.Miss(Verdict);
     }
 
     /**
-     * A faulted or let serve in plain words, with what to try next, from the referee's call: the
-     * timing of the strike, where it was struck, and how far the serve went.
+     * One attempt's outcome in a lesson: null for a success, otherwise what to try next. Every
+     * attempt ends in a point, since the training partner never returns the ball: a point to the
+     * player is a serve or return that landed. Aiming also asks that it landed in Aim.
      */
+    static Judge(Kind: DemoKind, Called: Point, FarLanding: Vec3 | null, Aim: Zone | null): string | null {
+        if (Kind === "Serving") return Called.Winner === "Near" ? null : Tutorial.Coach(Called);
+        if (Called.Winner !== "Near") return Tutorial.CoachReturn(Called);
+        if (Kind !== "Aiming" || Aim === null) return null;
+        if (FarLanding !== null && Tutorial.InZone(FarLanding, Aim)) return null;
+        const Centre = (Aim.X0 + Aim.X1) / 2;
+        const Way = FarLanding === null ? "toward it" : FarLanding.X < Centre ? "more to the right" : "more to the left";
+        return `In, but outside the target. Swipe ${Way}.`;
+    }
+
+    /** True if a landing at At is inside Aim (the ball's centre over the zone). */
+    static InZone(At: Vec3, Aim: Zone): boolean {
+        return At.X >= Aim.X0 && At.X <= Aim.X1 && At.Z >= Aim.Z0 && At.Z <= Aim.Z1;
+    }
+
+    /** A faulted or let serve in plain words, with what to try next, from the referee's call. */
     static Coach(Called: Point): string {
         const Why = Called.Template;
-        const Tip = (Text: string) => "Not quite: " + Text + " Toss again when the ball is back in your hand.";
-        if (Called.Winner === null) return "It touched the net: that's a let, no point. Serve again.";
-        if (Why.includes("before it was falling")) return Tip("you hit it while it was still going up. Wait until it starts to drop.");
-        if (Why.includes("touched the floor") && Why.includes("toss")) return Tip("the ball fell without being hit. Push through it as it drops.");
-        if (Why.includes("toss touched the table")) return Tip("the ball fell onto the table. Hit it sooner, as it starts to drop.");
-        if (Why.includes("in front of the end line")) return Tip("hit it from behind your end of the table.");
-        if (Why.includes("below the playing surface")) return Tip("it dropped below the table before you hit it. Hit it sooner.");
-        if (Why.includes("less than")) return Tip("the toss was too low.");
-        if (Why.includes("twice on their own court")) return Tip("too gentle: it bounced twice on your side. Push a little harder.");
-        if (Why.includes("did not touch their own court first")) return Tip("it has to bounce on your side first.");
-        if (Why.includes("struck the ball twice")) return Tip("the paddle touched it twice. Push through it once, cleanly.");
-        if (Why.includes("missed")) return Tip("it missed their side. Push a little softer, and straighter toward the table.");
-        return Tip(Called.Reason({ Near: "you", Far: "the computer" }).replace(/^[0-9.]+: /, "") + ".");
+        if (Called.Winner === null) return "It touched the net: that's a let. Serve again.";
+        if (Why.includes("before it was falling")) return "Too early: you hit it while it was still going up. Wait until it starts to drop.";
+        if (Why.includes("touched the floor") && Why.includes("toss")) return "The ball fell without being hit. Push the paddle forward through it as it drops.";
+        if (Why.includes("toss touched the table")) return "The ball fell onto the table. Hit it sooner, as it starts to drop.";
+        if (Why.includes("in front of the end line")) return "Hit it from behind your end of the table.";
+        if (Why.includes("below the playing surface")) return "It dropped below the table before you hit it. Hit it sooner.";
+        if (Why.includes("less than")) return "The toss was too low.";
+        if (Why.includes("twice on their own court")) return "Too gentle: it bounced twice on your side. Push a little harder.";
+        if (Why.includes("did not touch their own court first")) return "It has to bounce on your side first.";
+        if (Why.includes("struck the ball twice")) return "The paddle touched it twice. Push through it once, cleanly.";
+        if (Why.includes("missed")) return "Too hard or too wide: it missed their side. Push a little softer, and straighter.";
+        return Called.Reason({ Near: "you", Far: "the computer" }).replace(/^[0-9.]+: /, "") + ".";
     }
 
-    private SetTip(Text: string, Good = false): void {
+    /** A missed return in plain words, with what to try next, from the referee's call. */
+    static CoachReturn(Called: Point): string {
+        const Why = Called.Template;
+        if (Why.includes("did not return") || Why.includes("bounced twice on {Near}")) return "Missed it. Move your paddle to where the ball bounces, and swipe forward through it as it comes up.";
+        if (Why.includes("touched their own court")) return "It dropped on your side or into the net. Swipe forward a little harder, toward the net.";
+        if (Why.includes("missed the court")) return "Too hard or too wide: it missed the table. Swipe a little softer, and straighter.";
+        if (Why.includes("obstructed")) return "Too soon: let the ball bounce on your side before you hit it.";
+        if (Why.includes("struck the ball twice")) return "The paddle touched it twice. Swipe through it once, cleanly.";
+        if (Called.Winner === null) return "No point that time. Try the next one.";
+        return Called.Reason({ Near: "you", Far: "the computer" }).replace(/^[0-9.]+: /, "") + ".";
+    }
+
+    /** The lesson's start: a fresh training rally, its target, then its card. */
+    private Begin(): void {
+        this.Progress = new Array(Tutorial.Needed).fill(false);
+        this.Misses = 0;
+        this.Finishing = false;
+        this.Congrats.hidden = true;
+        this.Hooks.Begin(Tutorial.Lessons[this.Index].Kind);
+        this.Hooks.Zone(this.Zone());
+        this.ShowLesson();
+    }
+
+    /** The lesson's card over the held court, the ghost acting out the stroke. */
+    private ShowLesson(): void {
+        this.Playing = false;
+        this.Hooks.Hold(true);
+        this.Hooks.Demo(Tutorial.Lessons[this.Index].Kind);
+        this.Describe();
+        this.Intro.hidden = false;
+        this.Bar.hidden = true;
+    }
+
+    /** START: the court is the player's, with the goal bar. */
+    private Play(): void {
+        this.Intro.hidden = true;
+        this.Hooks.Demo(null);
+        this.Hooks.Hold(false);
+        this.Last = null;
+        this.Playing = true;
+        this.SetTip("");
+        this.Describe();
+        this.Bar.hidden = false;
+    }
+
+    private Succeed(Slot: number): void {
+        if (Slot < 0) return;
+        this.Progress[Slot] = true;
+        this.Misses = 0;
+        this.SetTip("");
+        this.ShowCheer(Tutorial.Praise[this.Cheers++ % Tutorial.Praise.length]);
+        this.Describe();
+        if (this.Progress.every(Each => Each)) {
+            this.Finishing = true;
+            window.setTimeout(() => this.Next(), Tutorial.Between);
+        } else if (Tutorial.Lessons[this.Index].Kind === "Aiming") {
+            this.Hooks.Zone(this.Zone());
+        }
+    }
+
+    private Miss(Tip: string): void {
+        this.Misses++;
+        this.SetTip(this.Misses >= 2 ? Tip + "  SHOW ME plays the demo again." : Tip);
+    }
+
+    private Next(): void {
+        if (!this.IsOpen()) return;
+        this.Index++;
+        if (this.Index < Tutorial.Lessons.length) { this.Begin(); return; }
+        this.Playing = false;
+        this.Bar.hidden = true;
+        this.Hooks.Zone(null);
+        this.Hooks.Hold(true);
+        this.Congrats.hidden = false;
+    }
+
+    /** The aiming lesson's current target (the next one not yet hit); null in the other lessons. */
+    private Zone(): Zone | null {
+        if (Tutorial.Lessons[this.Index].Kind !== "Aiming") return null;
+        const Done = this.Progress.filter(Each => Each).length;
+        return Tutorial.Zones[Math.min(Done, Tutorial.Zones.length - 1)];
+    }
+
+    /** The card's and the bar's words for the current lesson. */
+    private Describe(): void {
+        const Lesson = Tutorial.Lessons[this.Index];
+        this.IntroStep.textContent = `TRAINING  ·  ${this.Index + 1} / ${Tutorial.Lessons.length}`;
+        this.IntroTitle.textContent = Lesson.Title;
+        this.IntroLine.textContent = Lesson.Line;
+        this.IntroHow.textContent = Lesson.How(this.Keys);
+        this.BarGoal.textContent = Lesson.Goal;
+        this.Pips.replaceChildren(...this.Progress.map(Done => Tutorial.Make("span", Done ? "training-pip done" : "training-pip", Done ? "✓" : "")));
+    }
+
+    private SetTip(Text: string): void {
         this.Tip.textContent = Text;
         this.Tip.hidden = Text === "";
-        this.Tip.classList.toggle("tutorial-tip-good", Good);
     }
 
-    /** On to the next step; Earned when the player did the last one, so what they did since still counts. */
-    private Advance(Earned: boolean): void {
-        if (!this.IsOpen()) return;
-        if (this.Index >= Tutorial.Steps.length - 1) { this.Close(); return; }
-        this.Index++;
-        this.Enter(!Earned);
+    /** A word of praise, big in the middle of the court, fading out. */
+    private ShowCheer(Word: string): void {
+        this.Cheer.textContent = Word;
+        this.Cheer.classList.remove("show");
+        void this.Cheer.offsetWidth;   // restart the animation
+        this.Cheer.classList.add("show");
+        window.clearTimeout(this.CheerTimer);
+        this.CheerTimer = window.setTimeout(() => this.Cheer.classList.remove("show"), 1200);
     }
 
-    /** The step's start: its counts from zero (unless carried on from the last step), and the serve given to whoever the step needs. */
-    private Enter(Fresh = true): void {
-        if (Fresh) { this.Last = null; this.Seen = Tutorial.Nothing(); }
-        this.Finishing = false;
-        this.Root.classList.remove("tutorial-done");
-        this.SetTip("");
-        const Step = Tutorial.Steps[this.Index];
-        if (Step.Server !== undefined) this.Hooks.ServeFrom(Step.Server);
-        this.Show();
+    private static Make<K extends keyof HTMLElementTagNameMap>(Tag: K, Class: string, Text = ""): HTMLElementTagNameMap[K] {
+        const Made = document.createElement(Tag);
+        Made.className = Class;
+        if (Text) Made.textContent = Text;
+        return Made;
     }
 
-    private Show(): void {
-        const Step = Tutorial.Steps[this.Index];
-        const Now = this.Last ?? { RacketX: 0, RacketZ: 0, TiltDegrees: 0, PlayerHits: 0, Server: null, AwaitingToss: false, ServiceInFlight: false, LastPoint: null };
-        this.Heading.textContent = `HOW TO PLAY  ·  ${this.Index + 1} / ${Tutorial.Steps.length}`;
-        this.Title.textContent = Step.Title;
-        const Words = Step.Body(this.Keys, Now);
-        if (this.Body.textContent !== Words) this.Body.textContent = Words;
-        const Last = this.Index === Tutorial.Steps.length - 1;
-        this.Next.textContent = Last ? "FINISH" : Step.Done === undefined ? "NEXT" : "SKIP STEP";
-    }
-
-    private static Nothing(): Counts { return { Travel: 0, MostTilt: 0, Tosses: 0, Strikes: 0, GoodServes: 0, Returns: 0 }; }
-
-    private static Button(Title: string, Action: () => void): HTMLButtonElement {
+    private static Button(Title: string, Action: () => void, Extra = ""): HTMLButtonElement {
         const Made = document.createElement("button");
-        Made.className = "hud-button";
+        Made.className = "hud-button training-button " + Extra;
         Made.type = "button";
         Made.tabIndex = -1;   // keys belong to the game, never to a focused button
         Made.textContent = Title;
