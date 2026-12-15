@@ -67,9 +67,10 @@ export class Tutorial {
     /**
      * TUNED: the least cut, m/s (Swing.Cut, from a pull of a little more), that the chopping lesson
      * counts as a chop: a deliberate pull back, not the drift of a racket settling as it meets the
-     * ball. It leaves some 25 rev/s of backspin or more (APullBackChopsTheBall).
+     * ball. Lowered from 0.75 (the owner, December 2026: "make it easier to chop"): a light 0.5 m/s
+     * pull counts, leaving some 20 rev/s of backspin.
      */
-    static readonly LeastChop = 0.75;
+    static readonly LeastChop = 0.5;
 
     /** The aiming lesson's targets on the far court, in turn: the player's right half, then their left (the player faces -Z, so right is +X). */
     static readonly Zones: readonly Zone[] = [

@@ -516,3 +516,40 @@ test("AFlickJustBeforeTheBallStillChops", () => {
     }
     Check(Struck >= Points / 2 && Chopped >= 2 / 3 * Struck, `${Struck} struck over ${Points} points, ${Chopped} of them chopped`);
 });
+
+/**
+ * The owner (December 2026): "make it easier to chop". A pull begun as late as the ball's last
+ * 5 cm (1.5 m/s) is read in time (CursorFollower.PullSmoothing), and one begun as early as 50 cm out
+ * (3 m/s) still cuts rather than stepping away (Rally.CutReach). Against the computer over every
+ * drill, each partner strikes at least half the points' balls, and at least three in four of them
+ * leave chopped (Shot.Cut of 0.5 m/s or more, the training's LeastChop). Before, the late pull
+ * chopped 8 of 29 and the early one struck only 6 balls in 20 points.
+ */
+test("APullBegunLateOrEarlyStillChops", () => {
+    let Measured = "";
+    let AllRight = true;
+    for (const [Pull, Lead] of [[1.5, 0.05], [3, 0.5]]) {
+        const Hand = new CursorFollower(ReachEnvelope.Neutral);
+        const Game = new Rally(Hand);
+        let Points = 0, Struck = 0, Chopped = 0, Pulling = false, AimZ = Waiting;
+        let Seen: Point | null = null;
+        Game.FeedNow();
+        for (let Step = 0; Step < FixedClock.StepsPerSecond * 300 && Points < 20; Step++) {
+            const Ball = Game.View().Ball;
+            const At = Ball.Position;
+            const Coming = Ball.Velocity.Z > 0 && At.Z > -0.2;
+            if (!Coming) { AimZ = Waiting; Pulling = false; }
+            else if (Pulling || At.Z > Hand.Pose().Centre.Z - Lead) { Pulling = true; AimZ = Math.min(ChopTo, AimZ + Pull * FixedClock.Step); }
+            Hand.AimAt(new Vec3(At.X, 0, AimZ));
+            Game.Step();
+            if (Game.LastStep().Racket === Rally.PlayerRacket && Game.View().Ball.Velocity.Z < 0) {
+                Struck++;
+                if ((Game.LastShot()?.Cut ?? 0) >= 0.5) Chopped++;
+            }
+            if (Game.LastPoint() !== Seen) { Seen = Game.LastPoint(); Points++; }
+        }
+        AllRight &&= Struck >= Points / 2 && Chopped >= 0.75 * Struck;
+        Measured += `a ${F(Pull, 1)} m/s pull begun ${F(Lead * 100, 0)} cm out: ${Struck} struck over ${Points} points, ${Chopped} chopped; `;
+    }
+    Check(AllRight, Measured);
+});

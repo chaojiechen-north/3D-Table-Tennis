@@ -109,6 +109,13 @@ export class CursorFollower {
     /** The cut's drop rate, smoothed as the motion is, m/s down. */
     private CutRate = 0;
 
+    /**
+     * TUNED (the owner, December 2026: "make it easier to chop"): the time constant a cut's pull is
+     * read over, s, half the swing's (Swing.Smoothing), so a pull begun just as the ball arrives
+     * registers in time. The racket holds still while cutting, so there is no carried motion to steady.
+     */
+    static readonly PullSmoothing = Swing.Smoothing / 2;
+
     /** How far the cursor is pulled back from where the cut began, m, and how fast, smoothed, m/s. */
     private PulledBack = 0;
     private PullRate = 0;
@@ -275,7 +282,7 @@ export class CursorFollower {
             const Smooth = 1 - Math.exp(-Seconds / Swing.Smoothing);
             this.MovingNow = Vec3.Lerp(this.MovingNow, this.Centre.Minus(Was).Scale(1 / Seconds), Smooth);
             this.CutRate += ((this.Dropped - DroppedWas) / Seconds - this.CutRate) * Smooth;
-            this.PullRate += ((this.CutFrom === null ? 0 : (this.PulledBack - PulledWas) / Seconds) - this.PullRate) * Smooth;
+            this.PullRate += ((this.CutFrom === null ? 0 : (this.PulledBack - PulledWas) / Seconds) - this.PullRate) * (1 - Math.exp(-Seconds / CursorFollower.PullSmoothing));
         }
         const Pull = Math.max(0, -this.Gesture().Dot(this.Facing));
         if (Pull >= this.Pulled || this.PulledAge >= CursorFollower.ChopMemory) { this.Pulled = Pull; this.PulledAge = 0; }
