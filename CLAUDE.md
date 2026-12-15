@@ -92,7 +92,13 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
     is met): `Swing.Cut` reads the pull back from the face as a downward cut, brushed × `SwipeSpin` × `Dwell`
     into backspin (about 45 rev/s for a 2 m/s pull), and the cut counts × `ChopCarry` (2.0) toward the
     pace, so an ordinary pull lands mid-court; it levels off, so a chop can't go long. A chop floats: its arc
-    clears the net by `ChopFloat` (0.4 m) more at the most cut, so a 2 m/s pull crosses ~35 cm over the tape. `Shot.Cut` records it. Rejected by the
+    clears the net by `ChopFloat` (0.4 m) more at the most cut, so a 2 m/s pull crosses ~35 cm over the tape. `Shot.Cut` records it. **Incoming spin**
+    (owner, Dec 2026: "if the opponent applies backspin, I need to hit the ball considering that it's backspin"):
+    `Kick` raises or lowers the arc's launch by the contact's own lift: `SpinKickShare` (0.3) of the incoming spin's
+    kick off a level face, measured against a ball with `PlainTopRevs` (14 rev/s, a bounce's own roll) so plain balls
+    fly as before, plus `FaceKickShare` (0.5) of the face's pitch. Off a level face 30 rev/s of backspin nets; the
+    player opens the face (S, about 18°) or chops (a cut of `ChopAnswers`, 1 m/s, answers backspin in full); against
+    topspin they close it (W). Rejected by the
     owner: the earlier version's target box, landing search and rescue.
   - `Opponent` (always written for the far end) reacts after `ReactionTime`, moves at `MoveSpeed`,
     steps in for short balls, and aims by scanning face angles through `Aiming` (contact + flight)
