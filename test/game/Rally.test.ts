@@ -386,8 +386,9 @@ test("EveryUnreturnedFeedIsTheComputersPoint", () => {
 
 /**
  * Two minutes of play with the player's racket left where it rests, so feeds sometimes strike
- * it: every rally ends, none runs anywhere near the referee's stall limit, and the feeds keep
- * coming.
+ * it: every rally ends, none runs anywhere near the referee's stall limit (time since the last
+ * stroke, Referee.LongestWait), and the feeds keep coming. A resting racket can block a ball back
+ * and the computer play on, so the stretch measured is the longest with neither a stroke nor an ending.
  */
 test("RalliesKeepEndingAndFeedsKeepComing", () => {
     const Game = new Rally(new CursorFollower(ReachEnvelope.Neutral));
@@ -398,6 +399,7 @@ test("RalliesKeepEndingAndFeedsKeepComing", () => {
     for (let Step = 0; Step < FixedClock.StepsPerSecond * 120; Step++) {
         Game.Step();
         SinceLast++;
+        if (Game.LastStep().Racket >= 0) { Longest = Math.max(Longest, SinceLast); SinceLast = 0; }
         if (Game.LastPoint() !== Seen) {
             Seen = Game.LastPoint()!;
             Points++;
@@ -410,7 +412,7 @@ test("RalliesKeepEndingAndFeedsKeepComing", () => {
     const LongestSeconds = Longest * FixedClock.Step;
     const Listed = [...Endings.entries()].sort().map(([K, V]) => `${K}=${V}`).join(", ");
     Check(Points >= 30 && LongestSeconds < Rally.FeedDelay + Referee.LongestWait,
-          `${Points} rallies in 2 minutes, longest gap between endings ${F(LongestSeconds, 2)} s, endings {${Listed}}`);
+          `${Points} rallies in 2 minutes, longest without a stroke or an ending ${F(LongestSeconds, 2)} s, endings {${Listed}}`);
 });
 
 /**

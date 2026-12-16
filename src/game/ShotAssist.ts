@@ -62,6 +62,33 @@ export class ShotAssist {
      */
     static readonly ChopFloat = 0.4;
 
+    /**
+     * TUNED (the owner, December 2026: "if the opponent applies backspin, I need to hit the ball
+     * considering that it's backspin"): the share, 0 to 1, of the contact's own lift or drop that the
+     * arc keeps (Kick). Off a level face, incoming backspin slides the face up and the rubber's grip
+     * throws the ball down, about 14 degrees for 20 rev/s; topspin throws it up as much. The player
+     * answers as players do, opening the face (S) against backspin and closing it (W) against
+     * topspin. The arc keeps 0.3 of the spin's kick and half the face's, so 30 rev/s of backspin
+     * fed at 5 m/s nets off a level face and lands off a face opened about 18 degrees.
+     */
+    static readonly SpinKickShare = 0.3;
+
+    /** TUNED: the share, 0 to 1, of the face's own lift (open) or drop (closed) the arc keeps. */
+    static readonly FaceKickShare = 0.5;
+
+    /**
+     * TUNED: the cut, m/s (Swing.Cut), that answers incoming backspin in full, as a push answers a
+     * push; a lighter cut answers that share of it. Topspin's lift is not answered by a chop.
+     */
+    static readonly ChopAnswers = 1.0;
+
+    /**
+     * Measured: the topspin, rev/s, a ball sent with none picks up off the table and still carries
+     * as it is met (12 to 16 rev/s, for feeds of 5.5 to 9 m/s). The arc was tuned against such balls,
+     * so this much spin kicks nothing.
+     */
+    static readonly PlainTopRevs = 14;
+
     /** A raised arc rises by at most this much more, m/s, found to within 4/2^Halvings by halving; its forward speed likewise, up to FastestAcross. */
     private static readonly MostRaise = 4;
     private static readonly FastestAcross = 25;
@@ -224,7 +251,8 @@ export class ShotAssist {
         const Target = new Vec3(At.X + Math.tan(ToRadians(Wanted)) * (At.Z - Depth), 0, Depth);
         const Margin = ShotAssist.NetMargin + ShotAssist.ChopFloat * Cut / Swing.MostForward;
         const Arc = ShotAssist.Arc(At, LaunchSolver.AtTarget(At, Target, ShotAssist.RefPace, Top, Side, ShotAssist.TrialStep).Velocity, Target, Top, Side, Margin);
-        const Planned = new Vec3(Arc.X, 0, Arc.Z).Scale(Pace / ShotAssist.RefPace).PlusScaled(Vec3.Up, Arc.Y);
+        const Planned = ShotAssist.Raised(new Vec3(Arc.X, 0, Arc.Z).Scale(Pace / ShotAssist.RefPace).PlusScaled(Vec3.Up, Arc.Y),
+                                          ShotAssist.Kick(Incoming, Racket, Moving));
         const Powered = new BallState(At, Vec3.Lerp(Velocity, Planned, Steer),
                                       Vec3.Lerp(Struck.Spin, ShotAssist.SpinOf(Planned, Top, Side), Steer));
 
@@ -262,6 +290,45 @@ export class ShotAssist {
         const Result = ShotAssist.Turned(Powered, Wanted);
         this.LastShot = { AimedDegrees: Wanted, PhysicalDegrees: Physical, Pace: Result.Velocity.Length(), Clean, Cut: Swing.Cut(Moving, ShotAssist.Along(ShotAssist.FaceHeading(Racket))) };
         return Result;
+    }
+
+    /**
+     * How much higher, radians, the contact itself throws the ball than it throws a plain one: the
+     * incoming spin's kick off a level face (backspin down, topspin up), measured against a ball with
+     * only PlainTopRevs of roll, kept at SpinKickShare and answered by a chop (ChopAnswers), plus
+     * the face's pitch at FaceKickShare (open up, closed down). Zero for a plain ball met square, so the arc is as before; zero for any part
+     * whose contact would not strike.
+     */
+    static Kick(Incoming: BallState, Racket: RacketPose, Moving: Vec3): number {
+        const Level = new Vec3(Racket.Normal.X, 0, Racket.Normal.Z);
+        if (Level.Length() < 1e-6) return 0;
+        const Square = Level.Normalized(), Swung = Swing.Read(Moving, Square);
+        const Launch = (Ball: BallState, Normal: Vec3): number | null => {
+            const Out = Contact.Bounce(Ball, Normal, Swung, Surface.Racket);
+            return Out === Ball ? null : ShotAssist.Elevation(Out.Velocity);
+        };
+        const Plain = new BallState(Incoming.Position, Incoming.Velocity, SpinVector.Of(Incoming.Velocity, ShotAssist.PlainTopRevs, 0));
+        const Met = Launch(Incoming, Square), AsPlain = Launch(Plain, Square), Pitched = Launch(Incoming, Racket.Normal);
+        // A chop meets backspin as a push meets a push: the cut under the ball answers the drop.
+        const Drop = Met === null || AsPlain === null ? 0 : Met - AsPlain;
+        const Spin = Drop < 0 ? Drop * Math.max(0, 1 - Swing.Cut(Moving, Square) / ShotAssist.ChopAnswers) : Drop;
+        const Face = Met === null || Pitched === null ? 0 : Pitched - Met;
+        return ShotAssist.SpinKickShare * Spin + ShotAssist.FaceKickShare * Face;
+    }
+
+    /** The angle of Velocity above the horizontal, radians. */
+    private static Elevation(Velocity: Vec3): number { return Math.atan2(Velocity.Y, Math.hypot(Velocity.X, Velocity.Z)); }
+
+    /** TUNED: the steepest a kicked arc may leave, radians (80 degrees): past it the ball is going straight up. */
+    private static readonly SteepestKick = ToRadians(80);
+
+    /** Launch turned By radians higher (lower for negative) about its own heading, its speed kept, within SteepestKick of level. */
+    private static Raised(Launch: Vec3, By: number): Vec3 {
+        const Flat = Math.hypot(Launch.X, Launch.Z);
+        if (By === 0 || Flat < 1e-9) return Launch;
+        const Angle = Clamp(Math.atan2(Launch.Y, Flat) + By, -ShotAssist.SteepestKick, ShotAssist.SteepestKick);
+        const Speed = Launch.Length();
+        return new Vec3(Launch.X / Flat, 0, Launch.Z / Flat).Scale(Speed * Math.cos(Angle)).PlusScaled(Vec3.Up, Speed * Math.sin(Angle));
     }
 
     /**
