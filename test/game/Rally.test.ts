@@ -386,8 +386,9 @@ test("EveryUnreturnedFeedIsTheComputersPoint", () => {
 
 /**
  * Two minutes of play with the player's racket left where it rests, so feeds sometimes strike
- * it: every rally ends, none runs anywhere near the referee's stall limit, and the feeds keep
- * coming.
+ * it: every rally ends, none runs anywhere near the referee's stall limit (time since the last
+ * stroke, Referee.LongestWait), and the feeds keep coming. A resting racket can block a ball back
+ * and the computer play on, so the stretch measured is the longest with neither a stroke nor an ending.
  */
 test("RalliesKeepEndingAndFeedsKeepComing", () => {
     const Game = new Rally(new CursorFollower(ReachEnvelope.Neutral));
@@ -398,6 +399,7 @@ test("RalliesKeepEndingAndFeedsKeepComing", () => {
     for (let Step = 0; Step < FixedClock.StepsPerSecond * 120; Step++) {
         Game.Step();
         SinceLast++;
+        if (Game.LastStep().Racket >= 0) { Longest = Math.max(Longest, SinceLast); SinceLast = 0; }
         if (Game.LastPoint() !== Seen) {
             Seen = Game.LastPoint()!;
             Points++;
@@ -410,7 +412,7 @@ test("RalliesKeepEndingAndFeedsKeepComing", () => {
     const LongestSeconds = Longest * FixedClock.Step;
     const Listed = [...Endings.entries()].sort().map(([K, V]) => `${K}=${V}`).join(", ");
     Check(Points >= 30 && LongestSeconds < Rally.FeedDelay + Referee.LongestWait,
-          `${Points} rallies in 2 minutes, longest gap between endings ${F(LongestSeconds, 2)} s, endings {${Listed}}`);
+          `${Points} rallies in 2 minutes, longest without a stroke or an ending ${F(LongestSeconds, 2)} s, endings {${Listed}}`);
 });
 
 /**
@@ -431,4 +433,125 @@ test("AMirroredComputerPlaysTheNearEnd", () => {
     }
     Check(NearStrokes >= 1 && FarStrokes >= 1,
           `near computer struck ${NearStrokes} times, far computer ${FarStrokes}; rally ended: ${Game.LastPoint()}`);
+});
+
+/**
+ * The chopping partner follows the ball across, as the pushing partner does, and waits at Waiting;
+ * once the ball is within ChopFrom of its racket it pulls its aim back at 2 m/s, up to ChopTo: the
+ * mouse drawn down the screen just as the ball is met. Pulled any sooner, the racket runs from a
+ * slow ball, which then drops below it; held still across, a curving ball is met near the rim.
+ */
+const ChopFrom = 0.12, ChopTo = 2.3;
+
+/**
+ * The owner's ask (December 2026): pulling back as the ball is met chops it, in a real rally, with
+ * the cursor, the racket's smoothing, its sweep and the shot assist all in play. Against the
+ * computer over every drill, the chopping partner strikes most feeds; every ball it sends toward
+ * the far end leaves with backspin (SpinVector.TopRevs < 0), and most come down on the computer's
+ * court ([ITTF] 2.7.1). The rest go wide: the partner's chase across the curving drills aims them
+ * there, as the same chase under a push does (AWideAimMisses).
+ */
+test("AChoppingPlayerReturnsWithBackspin", () => {
+    const Hand = new CursorFollower(ReachEnvelope.Neutral);
+    const Game = new Rally(Hand);
+    const Pull = 2.0, Feeds = 30;
+    let Points = 0, Struck = 0, Backspun = 0, Landed = 0, Spin = 0;
+    let JustHit = false;
+    let Seen: Point | null = null;
+    let AimZ = Waiting;
+    Game.FeedNow();
+    for (let Step = 0; Step < FixedClock.StepsPerSecond * 400 && Points < Feeds; Step++) {
+        const Ball = Game.View().Ball;
+        const At = Ball.Position;
+        const Coming = Ball.Velocity.Z > 0 && At.Z > -0.2;
+        const Pulling = Coming && (AimZ > Waiting || At.Z > Hand.Pose().Centre.Z - ChopFrom);
+        AimZ = Pulling ? Math.min(ChopTo, AimZ + Pull * FixedClock.Step) : Waiting;
+        Hand.AimAt(new Vec3(At.X, 0, AimZ));
+        Game.Step();
+        const Last = Game.LastStep();
+        const After = Game.View().Ball;
+        if (Last.Racket === Rally.PlayerRacket && After.Velocity.Z < 0) {
+            Struck++;
+            JustHit = true;
+            const Top = SpinVector.TopRevs(After.Velocity, After.Spin);
+            if (Top < 0) { Backspun++; Spin += -Top; }
+        }
+        if (JustHit && Last.Table && After.Position.Z < 0) { Landed++; JustHit = false; }
+        if (Game.LastPoint() !== Seen) { Seen = Game.LastPoint(); Points++; JustHit = false; }
+    }
+    Check(Struck >= Points / 2 && Backspun === Struck && Landed > Struck / 2,
+          `${Struck} struck over ${Points} points, ${Backspun} with backspin (mean ${F(Spin / Math.max(1, Backspun), 0)} rev/s), ${Landed} landed on the computer's court`);
+});
+
+/**
+ * The owner (December 2026): chops were "too hard to do"; "increase the touch times by 2x". A pull
+ * back is remembered for CursorFollower.ChopMemory, twice the time the swing is read over, so a
+ * flick that has just ended still chops. A partner standing in for the player flicks its aim back
+ * 10 cm at 3 m/s, starting when the ball is still 10 cm short of its racket, then holds still,
+ * against the computer over every drill: at least two in three of the balls it strikes toward the
+ * far end leave chopped (Shot.Cut of 0.75 m/s or more, the training's LeastChop) and with backspin
+ * (SpinVector.TopRevs < 0). With no memory, 36 of 78 did (46%).
+ */
+test("AFlickJustBeforeTheBallStillChops", () => {
+    const Hand = new CursorFollower(ReachEnvelope.Neutral);
+    const Game = new Rally(Hand);
+    const Lead = 0.10, Flick = 0.10, FlickSpeed = 3.0, Feeds = 30;
+    let Points = 0, Struck = 0, Chopped = 0;
+    let Seen: Point | null = null;
+    let AimZ = Waiting, AimX = 0, Flicking = false;
+    Game.FeedNow();
+    for (let Step = 0; Step < FixedClock.StepsPerSecond * 400 && Points < Feeds; Step++) {
+        const Ball = Game.View().Ball;
+        const At = Ball.Position;
+        const Coming = Ball.Velocity.Z > 0 && At.Z > -0.2;
+        if (!Coming) { AimZ = Waiting; Flicking = false; }
+        else if (Flicking || At.Z > Hand.Pose().Centre.Z - Lead) { Flicking = true; AimZ = Math.min(Waiting + Flick, AimZ + FlickSpeed * FixedClock.Step); }
+        if (!Flicking) AimX = At.X;
+        Hand.AimAt(new Vec3(AimX, 0, AimZ));
+        Game.Step();
+        const After = Game.View().Ball;
+        if (Game.LastStep().Racket === Rally.PlayerRacket && After.Velocity.Z < 0) {
+            Struck++;
+            if ((Game.LastShot()?.Cut ?? 0) >= 0.75 && SpinVector.TopRevs(After.Velocity, After.Spin) < 0) Chopped++;
+        }
+        if (Game.LastPoint() !== Seen) { Seen = Game.LastPoint(); Points++; }
+    }
+    Check(Struck >= Points / 2 && Chopped >= 2 / 3 * Struck, `${Struck} struck over ${Points} points, ${Chopped} of them chopped`);
+});
+
+/**
+ * The owner (December 2026): "make it easier to chop". A pull begun as late as the ball's last
+ * 5 cm (1.5 m/s) is read in time (CursorFollower.PullSmoothing), and one begun as early as 50 cm out
+ * (3 m/s) still cuts rather than stepping away (Rally.CutReach). Against the computer over every
+ * drill, each partner strikes at least half the points' balls, and at least three in four of them
+ * leave chopped (Shot.Cut of 0.5 m/s or more, the training's LeastChop). Before, the late pull
+ * chopped 8 of 29 and the early one struck only 6 balls in 20 points.
+ */
+test("APullBegunLateOrEarlyStillChops", () => {
+    let Measured = "";
+    let AllRight = true;
+    for (const [Pull, Lead] of [[1.5, 0.05], [3, 0.5]]) {
+        const Hand = new CursorFollower(ReachEnvelope.Neutral);
+        const Game = new Rally(Hand);
+        let Points = 0, Struck = 0, Chopped = 0, Pulling = false, AimZ = Waiting;
+        let Seen: Point | null = null;
+        Game.FeedNow();
+        for (let Step = 0; Step < FixedClock.StepsPerSecond * 300 && Points < 20; Step++) {
+            const Ball = Game.View().Ball;
+            const At = Ball.Position;
+            const Coming = Ball.Velocity.Z > 0 && At.Z > -0.2;
+            if (!Coming) { AimZ = Waiting; Pulling = false; }
+            else if (Pulling || At.Z > Hand.Pose().Centre.Z - Lead) { Pulling = true; AimZ = Math.min(ChopTo, AimZ + Pull * FixedClock.Step); }
+            Hand.AimAt(new Vec3(At.X, 0, AimZ));
+            Game.Step();
+            if (Game.LastStep().Racket === Rally.PlayerRacket && Game.View().Ball.Velocity.Z < 0) {
+                Struck++;
+                if ((Game.LastShot()?.Cut ?? 0) >= 0.5) Chopped++;
+            }
+            if (Game.LastPoint() !== Seen) { Seen = Game.LastPoint(); Points++; }
+        }
+        AllRight &&= Struck >= Points / 2 && Chopped >= 0.75 * Struck;
+        Measured += `a ${F(Pull, 1)} m/s pull begun ${F(Lead * 100, 0)} cm out: ${Struck} struck over ${Points} points, ${Chopped} chopped; `;
+    }
+    Check(AllRight, Measured);
 });

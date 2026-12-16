@@ -6,7 +6,7 @@ import { ReachEnvelope } from "../../game/control/ReachEnvelope";
 import { RacketView } from "./RacketView";
 
 /** What the ghost acts out: one lesson of the tutorial's. */
-export type DemoKind = "Moving" | "Serving" | "Returns" | "Aiming";
+export type DemoKind = "Moving" | "Serving" | "Returns" | "Aiming" | "Chopping";
 
 /** A target area on the far court, in table metres: X from X0 to X1, Z from Z0 to Z1 (all negative Z). */
 export interface Zone { readonly X0: number; readonly X1: number; readonly Z0: number; readonly Z1: number }
@@ -45,6 +45,14 @@ export class GhostDemo {
 
     /** The serve's double-click, s into its loop: two clicks, just before the toss leaves the hand. */
     private static readonly ServeClicks = [0.38, 0.52];
+
+    /**
+     * The paddle's red face, as the demo holds it: a little up toward the player (so the hitting
+     * face looks a little down the table) for every stroke but the chop, whose hitting face is open,
+     * looking up toward the far end, as a chop meets the ball.
+     */
+    private static readonly Held = new Vec3(0, 0.15, 1).Normalized();
+    private static readonly Open = new Vec3(0, -0.7, 1).Normalized();
 
     /** TUNED: a paddle's rest for the demo, a little behind the end line, as the player stands. */
     private static readonly Rest = new Vec3(0.2, 0.2, TableSpec.HalfLength + 0.5);
@@ -94,13 +102,16 @@ export class GhostDemo {
         this.Clock += Seconds;
         if (this.Target.visible) (this.Target.material as THREE.MeshBasicMaterial).opacity = 0.28 + 0.14 * Math.sin(this.Clock * 5);
         if (this.Kind === null) return;
-        const Frame = this.Kind === "Moving" ? GhostDemo.Moving(this.Clock)
+        const Frame: { Racket: Vec3; Ball: Vec3 | null; Pointer?: Vec3 } = this.Kind === "Moving" ? GhostDemo.Moving(this.Clock)
             : this.Kind === "Serving" ? GhostDemo.Serving(this.Clock)
+            : this.Kind === "Chopping" ? GhostDemo.Chop(this.Clock)
             : GhostDemo.Return(this.Clock, this.Kind === "Aiming" ? this.Aim : null);
-        this.Racket.Pose(Frame.Racket, new Vec3(0, 0.15, 1).Normalized(), 0.6);
+        this.Racket.Pose(Frame.Racket, this.Kind === "Chopping" ? GhostDemo.Open : GhostDemo.Held, 0.6);
         // The mouse that would move the paddle so: the game carries the racket to the cursor's point
-        // on the hitting plane (CursorRay), so the demo's cursor points there, whatever the lift does.
-        this.Pointing = new Vec3(Frame.Racket.X, ReachEnvelope.HitY, Frame.Racket.Z);
+        // on the hitting plane (CursorRay), so the demo's cursor points there, whatever the lift does;
+        // a chop's cursor pulls back while the paddle holds and then cuts down (Frame.Pointer).
+        const Mouse = Frame.Pointer ?? Frame.Racket;
+        this.Pointing = new Vec3(Mouse.X, ReachEnvelope.HitY, Mouse.Z);
         const Into = this.Clock % GhostDemo.ServePeriod;
         this.ClickAges = this.Kind !== "Serving" ? [] : GhostDemo.ServeClicks.map(At => Into - At).filter(Age => Age >= 0 && Age < GhostDemo.ClickShows);
         this.Ball.visible = Frame.Ball !== null;
@@ -170,6 +181,36 @@ export class GhostDemo {
             { A: Met, B: Lands, Seconds: 0.55, Arc: 0.28 },
         ], T);
         return { Racket, Ball };
+    }
+
+    /**
+     * A chop, as the game plays it (CursorFollower.CutDrop): the ball comes from the far end,
+     * bounces on the player's side, and is let come to the paddle, held open; as it arrives the
+     * mouse is pulled back toward the player (down the screen), the paddle holds at the ball and,
+     * once the ball has left, follows through down and below where it was, and the ball floats
+     * back high and deep.
+     */
+    private static Chop(Time: number): { Racket: Vec3; Ball: Vec3 | null; Pointer: Vec3 } {
+        const Period = 3.4;
+        const T = Time % Period;
+        const From = new Vec3(0.2, 0.3, -TableSpec.HalfLength - 0.2);
+        const Bounce = new Vec3(0.22, BallSpec.Radius, 0.6);
+        const Met = new Vec3(0.22, 0.2, TableSpec.HalfLength + 0.05);
+        const Lands = new Vec3(0.05, BallSpec.Radius, -0.85);
+        const Coming = 0.55, Rising = 0.36, Arrive = Coming + Rising;
+        const Pull = 0.2, Pulling = 0.25, Back = 0.6;   // the mouse pulled back this far over this long, from just before the ball arrives
+        const PullFrom = Arrive - 0.05;
+        const Drawn = T < PullFrom ? 0 : T < PullFrom + Pulling ? (T - PullFrom) / Pulling : Math.max(0, 1 - (T - PullFrom - Pulling) / Back);
+        const Pointer = Met.Plus(new Vec3(0, 0, Pull * Drawn));
+        // The paddle holds at the ball until it has gone, then drops as far as the mouse was pulled.
+        const Below = T < Arrive ? 0 : Pull * Drawn;
+        const Racket = Met.Plus(new Vec3(0, -Below, 0));
+        const Ball = GhostDemo.Along([
+            { A: From, B: Bounce, Seconds: Coming, Arc: 0.25 },
+            { A: Bounce, B: Met, Seconds: Rising, Arc: 0.12 },
+            { A: Met, B: Lands, Seconds: 0.9, Arc: 0.45 },
+        ], T);
+        return { Racket, Ball, Pointer };
     }
 
     /** Where the ball is At seconds along Legs; null once past their end (hidden until the loop starts again). */

@@ -75,8 +75,8 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
     `HandHeight`, where the serve leaves from the toss itself (`TossedFrom`), at the racket.
   - `Feeder` cycles its five `Drills`, each solved once by `LaunchSolver` (lazily, on first use).
   - `ShotAssist`: the **swing decides the direction**, always (owner, Dec 2026, after a serve swung
-    left flew right): `AimOf` = the racket's travel heading, atan(sideways / max(forward, `LeastPush`)),
-    plus `KeyAim` (20°) × the tapped A/D tilt, within `MostAim`; never blended with the face or the contact. The
+    left flew right): `AimOf` = the racket's travel heading, atan(sideways / max(|forward|, `LeastPush`)),
+    plus `KeyAim` (18°) × the tapped A/D tilt, within `MostAim`; never blended with the face or the contact. The
     camera counts only through how the mouse moves the racket, so from a corner view a swing up the
     screen goes corner to corner. Power: pace = `PaceAtRest` + `PacePerPush` × `PushAlong` (halfway
     between the swing's speed along its heading and its forward part, "lower it a bit, like in the
@@ -85,9 +85,20 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
     the swing's part across the face × `SwipeSpin` (2.5), × up to 1 + `GrazeBoost` (0.6) the more the swing
     crosses the face rather than pushing into it (`Graze`: a thin brush spins more), × `Dwell` (1.3, a longer
     contact), read on a tackier rubber (`Tacky`, friction 2.0) so a thin brush isn't cut off by sliding: a swing along the face flies straight, one
-    across it curves; capped at `MaxSidespin` (80 rev/s). The curve is left to show. A `Corkscrew` share (0.5) of the
+    across it curves; in full up to `SpinKnee` (40 rev/s), past it each rev/s takes more swing (`Harder`, `Hardening` 2.5),
+    levelling off toward `MaxSidespin` (80 rev/s), so only a fast swipe (4 m/s+) nears it. The curve is left to show. A `Corkscrew` share (0.5) of the
     sidespin is laid about the flight line (`SpinOf`): it bends nothing in the air but bites the table, so
-    the bounce snaps the ball further the way it curves. Rejected by the
+    the bounce snaps the ball further the way it curves. **Chops** (owner, Dec 2026: pull back as the ball
+    is met): `Swing.Cut` reads the pull back from the face as a downward cut, brushed × `SwipeSpin` × `Dwell`
+    into backspin (about 45 rev/s for a 2 m/s pull), and the cut counts × `ChopCarry` (2.0) toward the
+    pace, so an ordinary pull lands mid-court; it levels off, so a chop can't go long. A chop floats: its arc
+    clears the net by `ChopFloat` (0.4 m) more at the most cut, so a 2 m/s pull crosses ~35 cm over the tape. `Shot.Cut` records it. **Incoming spin**
+    (owner, Dec 2026: "if the opponent applies backspin, I need to hit the ball considering that it's backspin"):
+    `Kick` raises or lowers the arc's launch by the contact's own lift: `SpinKickShare` (0.3) of the incoming spin's
+    kick off a level face, measured against a ball with `PlainTopRevs` (14 rev/s, a bounce's own roll) so plain balls
+    fly as before, plus `FaceKickShare` (0.5) of the face's pitch. Off a level face 30 rev/s of backspin nets; the
+    player opens the face (S, about 18°) or chops (a cut of `ChopAnswers`, 1 m/s, answers backspin in full); against
+    topspin they close it (W). Rejected by the
     owner: the earlier version's target box, landing search and rescue.
   - `Opponent` (always written for the far end) reacts after `ReactionTime`, moves at `MoveSpeed`,
     steps in for short balls, and aims by scanning face angles through `Aiming` (contact + flight)
@@ -110,14 +121,15 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
   face keys to the racket through the player's `KeyBindings` (every action's key, rebindable in Control
   settings, kept in localStorage; `1`-`8` and Esc are reserved). `CourtOverlay` is the HUD (score, call,
   spin, the tilt dial and angle out of 45°, Control/Display settings), `Tutorial` the first-run training (after the owner's reference recording): lessons MOVING, SERVING, RETURNS,
-  AIMING, each a card over the held court (`GameLoop.SetHeld`) where `scene/GhostDemo` acts out the stroke, then a
-  goal bar ("Serve 2 balls") judged per point (`Tutorial.Judge`, `Coach`, `CoachReturn`). Its limits: a fresh rally
+  AIMING, CHOPPING, each a card over the held court (`GameLoop.SetHeld`) where `scene/GhostDemo` acts out the stroke, then a
+  goal bar ("Serve 2 balls") judged per point (`Tutorial.Judge`, `Coach`, `CoachReturn`, `CoachChop`: a chop counts from `LeastChop`'s cut); BACK and NEXT step a lesson at a time (`Tutorial.Neighbour`). Its limits: a fresh rally
   per lesson against `game/Bystander` (never returns, so each attempt ends in a point), serves all the player's or
   only the warm-up feed (`Rally.SetFeeds`), no score (`CourtOverlay.SetTraining`), match and next-point keys off.
   `?tutorial` forces it, `?tutorial=off` hides it. Players get no speed control while the game is in development:
   `[`/`]`, the speed readout and `?speed=` need `?dev`.
   `MatchPage` hosts or joins. `scene/` holds
-  the geometry and materials; it only reads game state.
+  the geometry and materials; it only reads game state. `scene/SpinTrail` (owner, Dec 2026) draws rainbow strands
+  that ride round the ball's spin axis at its true rate, so topspin loops up and down and sidespin side to side.
 
 ### Fixed clock
 
@@ -145,7 +157,14 @@ only for JavaFX's flipped, scaled space). Never hard-code a size in scene code; 
 4. The lift: while `Referee.Awaiting("Near")`, `Rally` passes the ball's height to `LiftToward`
    (clamped to `HitY`..`HighestLift`). `?lift=off` disables it.
 5. The swing: `Swing.Read` turns the smoothed motion into the contact's swing: forward saturates
-   toward `MostForward` (2 m/s), sideways is cut to `SideShare` (25%), vertical passes whole.
+   toward `MostForward` (2 m/s), sideways is cut to `SideShare` (25%), vertical passes whole. A pull back
+   is not a racket running from the ball but a chop: the contact meets a racket cutting down at `Swing.Cut`
+   (the pull on the same saturating curve), so it backspins even with `?assist=off`. The racket remembers its
+   strongest pull for `CursorFollower.ChopMemory` (2 × `Swing.Smoothing`, owner: "touch times 2x"): while it is
+   not pushing forward, `Stroke()` carries that pull, so a flick just ended still chops. And a pull back never runs
+   from the ball: while `Rally` says a bounced ball is within `Rally.CutReach` (0.6 m) and coming (`Cutting`), the
+   racket holds where it was and the pull is read as the cut (over `PullSmoothing`, half the swing's); once the ball has gone it follows through
+   (`CutFollow`), dropping `CutDrop` × the pull below where it was (owner: on screen, back looks like down).
 6. `ShotAssist` replaces the struck ball after a player hit (on by default).
 7. The aim help (`Rally.AimPlayer`, off by default, `?aimhelp=0.8`) turns the untouched face toward
    `Aiming.FaceToward`'s face as a bounced ball comes within 0.8 m.

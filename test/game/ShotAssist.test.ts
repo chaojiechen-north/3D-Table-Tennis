@@ -4,7 +4,7 @@ import { Collisions } from "../../src/engine/Collisions";
 import { Contact } from "../../src/engine/Contact";
 import { Flight } from "../../src/engine/Flight";
 import { LaunchSolver } from "../../src/engine/LaunchSolver";
-import { RacketSpec, TableSpec } from "../../src/engine/Specs";
+import { NetSpec, RacketSpec, TableSpec } from "../../src/engine/Specs";
 import { SpinVector } from "../../src/engine/SpinVector";
 import { Surface } from "../../src/engine/Surface";
 import { Vec3 } from "../../src/engine/math/Vec3";
@@ -46,25 +46,36 @@ function Landing(Ball: BallState, Tilt: number, Across: number): Vec3 {
     return LaunchSolver.Landing(new ShotAssist().Shoot(Ball, Struck, Racket, Moving, Tilt), FixedClock.Step);
 }
 
-/** Where Ball comes down after a square, mid-blade hit by a racket pushed straight forward at Push, m/s. */
-function Pushed(Ball: BallState, Push: number): Vec3 {
+/** Degrees a player opens the face to meet a backspin ball, as players are taught to (ShotAssist.Kick). */
+const OpenToBackspin = 20;
+
+/** The face a drill's ball is met with: square, or opened OpenToBackspin degrees if the drill is fed with backspin. */
+function Faced(Drill: number): Vec3 {
+    const Open = Feeder.Drills[Drill].TopRevs < 0 ? OpenToBackspin * Math.PI / 180 : 0;
+    return new Vec3(0, Math.sin(Open), -Math.cos(Open));
+}
+
+/** Where Ball comes down after a mid-blade hit by a racket with Normal, pushed straight forward at Push, m/s. */
+function Pushed(Ball: BallState, Push: number, Normal: Vec3 = Forward): Vec3 {
     const Moving = new Vec3(0, 0, -Push);
-    const Racket = new RacketPose(Ball.Position.PlusScaled(Forward, -RacketSpec.BladeThickness), Forward, 0);
-    const Shot = new ShotAssist().Shoot(Ball, Contact.Bounce(Ball, Forward, Swing.Read(Moving, Forward), Surface.Racket), Racket, Moving, 0);
+    const Racket = new RacketPose(Ball.Position.PlusScaled(Normal, -RacketSpec.BladeThickness), Normal, 0);
+    const Shot = new ShotAssist().Shoot(Ball, Contact.Bounce(Ball, Normal, Swing.Read(Moving, Forward), Surface.Racket), Racket, Moving, 0);
     return LaunchSolver.Landing(Shot, FixedClock.Step);
 }
 
 /**
  * The owner's ask: the forward push is the power. For every drill, a harder push lands deeper
  * (1.5, 3 and 4.5 m/s in turn), an ordinary 3 m/s push lands on the computer's court, and the
- * racket's full 6 m/s carries past its end line (ITTF Law 2.7.1: out).
+ * racket's full 6 m/s carries past its end line (ITTF Law 2.7.1: out). The backspin drill is met
+ * with the face opened, as players meet backspin (Faced).
  */
 test("APushIsThePowerAndTooMuchGoesLong", () => {
     let Measured = "";
     let AllRight = true;
     for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
         const Ball = Met(Drill);
-        const Soft = Pushed(Ball, 1.5).Z, Ordinary = Pushed(Ball, 3).Z, Firm = Pushed(Ball, 4.5).Z, Full = Pushed(Ball, 6).Z;
+        const Face = Faced(Drill);
+        const Soft = Pushed(Ball, 1.5, Face).Z, Ordinary = Pushed(Ball, 3, Face).Z, Firm = Pushed(Ball, 4.5, Face).Z, Full = Pushed(Ball, 6, Face).Z;
         AllRight &&= Soft > Ordinary && Ordinary > Firm && Ordinary < 0 && Ordinary > -TableSpec.HalfLength && Full < -TableSpec.HalfLength;
         Measured += `${Feeder.Drills[Drill].Name}: lands at z ${Signed(Soft, 2)}, ${Signed(Ordinary, 2)}, ${Signed(Firm, 2)}, ${Signed(Full, 2)}; `;
     }
@@ -249,13 +260,13 @@ test("AThinnerBrushSpinsTheBallMore", () => {
  * drill, a ball swiped sideways at 0.6 m/s (each way) under a 2 m/s push curves in the air and, when
  * it bounces on the computer's court, snaps further the same way: the bounce adds at least
  * 0.2 m/s of sideways speed in the direction the Magnus force (w x v) was already bending it.
- * A plain push gets no snap (under 0.05 m/s).
+ * A plain push gets no snap (under 0.05 m/s). The backspin drill is met with the face opened (Faced).
  */
 test("ASidespunBallSnapsTheWayItCurvesOffTheTable", () => {
     let Measured = "";
     let AllRight = true;
-    const Snap = (Ball: BallState, Across: number) => {
-        let Flying = Struck(Ball, Forward, new Vec3(Across, 0, -2)).Shot;
+    const Snap = (Ball: BallState, Across: number, Face: Vec3) => {
+        let Flying = Struck(Ball, Face, new Vec3(Across, 0, -2)).Shot;
         const Curve = Flying.Spin.Cross(Flying.Velocity).X;
         for (let Steps = 0; Steps < 2 / FixedClock.Step; Steps++) {
             const Next = Collisions.Resolve(Flying, Flight.Step(Flying, FixedClock.Step), FixedClock.Step, []);
@@ -266,10 +277,164 @@ test("ASidespunBallSnapsTheWayItCurvesOffTheTable", () => {
     };
     for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
         const Ball = Met(Drill);
-        const Left = Snap(Ball, -0.6), Right = Snap(Ball, 0.6), Plain = Snap(Ball, 0);
+        const Left = Snap(Ball, -0.6, Faced(Drill)), Right = Snap(Ball, 0.6, Faced(Drill)), Plain = Snap(Ball, 0, Faced(Drill));
         AllRight &&= [Left, Right].every(Each => Each.Landed && Math.sign(Each.Kick) === Math.sign(Each.Curve) && Math.abs(Each.Kick) >= 0.2)
                   && Plain.Landed && Math.abs(Plain.Kick) < 0.05;
         Measured += `${Feeder.Drills[Drill].Name}: swiped left kicks ${Signed(Left.Kick, 2)} m/s (curving ${Left.Curve < 0 ? "-x" : "+x"}), right ${Signed(Right.Kick, 2)} (curving ${Right.Curve < 0 ? "-x" : "+x"}), plain ${Signed(Plain.Kick, 2)}; `;
+    }
+    Check(AllRight, Measured);
+});
+
+/**
+ * The owner's ask (December 2026): pulling the racket back as it meets the ball chops it. A real
+ * chop cuts down under the ball with an open face and sends it back slow and heavy with backspin,
+ * the more the faster the cut; the mouse moves the racket only across the table, so the pull back
+ * toward the player stands for that cut. For every drill, met square mid-blade, a pull of 1, 2 and
+ * 3 m/s leaves backspin (the ball's front turning up, SpinVector.TopRevs < 0), more for each
+ * harder pull, and the 2 m/s pull 30 rev/s or more, as the firm swipe's sidespin is held to above
+ * (about the 40 to 50 rev/s world-class serves average, Yoshida et al., 2009 World Championships).
+ * The raw contact alone (?assist=off) cuts it to backspin too. The 2 m/s chop comes down on the
+ * computer's court ([ITTF] 2.7.1), past the first quarter of it as a real chop carries deep rather
+ * than dropping over the net, and even the racket's full 6 m/s pull does not carry past the end line.
+ */
+test("APullBackChopsTheBall", () => {
+    let Measured = "";
+    let AllRight = true;
+    for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
+        const Ball = Met(Drill);
+        const Back = [1, 2, 3].map(Pull => -SpinVector.TopRevs(Struck(Ball, Forward, new Vec3(0, 0, Pull)).Shot.Velocity, Struck(Ball, Forward, new Vec3(0, 0, Pull)).Shot.Spin));
+        const RawStruck = Contact.Bounce(Ball, Forward, Swing.Read(new Vec3(0, 0, 2), Forward), Surface.Racket);
+        const Raw = -SpinVector.TopRevs(RawStruck.Velocity, RawStruck.Spin);
+        const Down = LaunchSolver.Landing(Struck(Ball, Forward, new Vec3(0, 0, 2)).Shot, FixedClock.Step);
+        const Full = LaunchSolver.Landing(Struck(Ball, Forward, new Vec3(0, 0, 6)).Shot, FixedClock.Step);
+        const OnTheirCourt = Down.Z < -TableSpec.HalfLength / 4 && Down.Z >= -TableSpec.HalfLength && Math.abs(Down.X) <= TableSpec.HalfWidth;
+        AllRight &&= Back[0] > 0 && Back[0] < Back[1] && Back[1] < Back[2] && Back[1] >= 30 && Raw > 0 && OnTheirCourt && Full.Z >= -TableSpec.HalfLength;
+        Measured += `${Feeder.Drills[Drill].Name}: backspin ${Back.map(Each => Each.toFixed(0)).join("/")} rev/s at 1/2/3 m/s pulls (raw contact ${Raw.toFixed(0)}), `
+                  + `the 2 m/s chop lands at x ${Signed(Down.X, 2)} z ${Signed(Down.Z, 2)}, the 6 m/s one at z ${Signed(Full.Z, 2)}; `;
+    }
+    Check(AllRight, Measured);
+});
+
+/** How high the ball's centre is above the net's tape as it flies over the net's line, m; NaN if it never gets there. */
+function OverTheNet(Shot: BallState): number {
+    let Ball = Shot;
+    for (let Steps = 0; Steps < 3 / FixedClock.Step; Steps++) {
+        const Next = Flight.Step(Ball, FixedClock.Step);
+        if (Ball.Position.Z > 0 && Next.Position.Z <= 0) return Ball.Position.Y - NetSpec.Height;
+        if (Next.Position.Y < 0) return NaN;
+        Ball = Next;
+    }
+    return NaN;
+}
+
+/**
+ * The owner (December 2026: "I expected it to go high but it's not", after a coach's chop video):
+ * a chop floats. A chop is struck down under a falling ball with an open face and sails back high
+ * and slow, carried by its backspin, as coaches teach it; a push drives through on a lower line.
+ * For every drill, met behind the end line, a 2 m/s pull's chop crosses the net higher than a
+ * 3 m/s push's drive, at least 20 cm above the tape, and still comes down on the computer's court
+ * ([ITTF] 2.7.1).
+ */
+test("AChopFloatsHighOverTheNet", () => {
+    let Measured = "";
+    let AllRight = true;
+    for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
+        let Ball = Met(Drill);
+        Ball = new BallState(new Vec3(Ball.Position.X, Ball.Position.Y, TableSpec.HalfLength + 0.2), Ball.Velocity, Ball.Spin);
+        const Chop = Struck(Ball, Forward, new Vec3(0, 0, 2)).Shot, Push = Struck(Ball, Forward, new Vec3(0, 0, -3)).Shot;
+        const ChopOver = OverTheNet(Chop), PushOver = OverTheNet(Push);
+        const Down = LaunchSolver.Landing(Chop, FixedClock.Step);
+        const Lands = Down.Z < 0 && Down.Z >= -TableSpec.HalfLength && Math.abs(Down.X) <= TableSpec.HalfWidth;
+        AllRight &&= ChopOver > PushOver && ChopOver >= 0.2 && Lands;
+        Measured += `${Feeder.Drills[Drill].Name}: the chop crosses ${(ChopOver * 100).toFixed(0)} cm over the tape, the push ${(PushOver * 100).toFixed(0)} cm; `
+                  + `the chop lands at z ${Signed(Down.Z, 2)}; `;
+    }
+    Check(AllRight, Measured);
+});
+
+/**
+ * The owner (December 2026): "if the opponent applies backspin, I need to hit the ball considering
+ * that it's backspin". Players are taught to open the face against backspin and close it against
+ * topspin, because off a level face backspin throws the ball down and topspin throws it up. The
+ * warm-up's ball, met with 30 rev/s more backspin, its plain roll, or 30 rev/s more topspin, all
+ * pushed at 3 m/s off a level face: the backspin crosses lowest and nets, the topspin highest and
+ * deepest. Opening the face 20 degrees lands the backspin; closing it 10 degrees brings the topspin
+ * shorter. A 1 m/s pull's chop answers the backspin off the level face, as a push answers a push.
+ * The plain ball's kick is under half a degree, so ordinary returns fly as before.
+ */
+test("IncomingSpinKicksTheReturnAndTheFaceAnswersIt", () => {
+    const Met0 = Met(0);
+    const With = (Top: number) => new BallState(Met0.Position, Met0.Velocity, SpinVector.Of(Met0.Velocity, ShotAssist.PlainTopRevs + Top, 0));
+    const Back = With(-30), Plain = With(0), Over = With(30);
+    const Pitched = (Degrees: number) => new Vec3(0, Math.sin(Degrees * Math.PI / 180), -Math.cos(Degrees * Math.PI / 180));
+    const Shot = (Ball: BallState, Face: Vec3, Moving = new Vec3(0, 0, -3)) => Struck(Ball, Face, Moving).Shot;
+    const Lands = (Shot: BallState) => {
+        const Down = LaunchSolver.Landing(Shot, FixedClock.Step);
+        return OverTheNet(Shot) > 0 && Down.Z < 0 && Down.Z >= -TableSpec.HalfLength;
+    };
+    const BackLevel = Shot(Back, Forward), PlainLevel = Shot(Plain, Forward), OverLevel = Shot(Over, Forward);
+    const BackOpen = Shot(Back, Pitched(20)), OverClosed = Shot(Over, Pitched(-10)), BackChop = Shot(Back, Forward, new Vec3(0, 0, 1));
+    const Depth = (Shot: BallState) => LaunchSolver.Landing(Shot, FixedClock.Step).Z;
+    const Cm = (Shot: BallState) => (OverTheNet(Shot) * 100).toFixed(0);
+    const PlainKick = Math.abs(ShotAssist.Kick(Plain, new RacketPose(Plain.Position, Forward, 0), new Vec3(0, 0, -3))) * 180 / Math.PI;
+    Check(OverTheNet(BackLevel) < OverTheNet(PlainLevel) && OverTheNet(PlainLevel) < OverTheNet(OverLevel) && !Lands(BackLevel)
+          && Depth(OverLevel) < Depth(PlainLevel) && Lands(BackOpen) && Depth(OverClosed) > Depth(OverLevel) && Lands(BackChop) && PlainKick < 0.5,
+          `level face crosses the tape by ${Cm(BackLevel)} / ${Cm(PlainLevel)} / ${Cm(OverLevel)} cm (backspin / plain / topspin), `
+          + `landing z ${Signed(Depth(BackLevel), 2)} / ${Signed(Depth(PlainLevel), 2)} / ${Signed(Depth(OverLevel), 2)}; `
+          + `backspin off a face opened 20 deg crosses ${Cm(BackOpen)} cm, lands z ${Signed(Depth(BackOpen), 2)}; `
+          + `topspin off a face closed 10 deg lands z ${Signed(Depth(OverClosed), 2)}; `
+          + `backspin chopped at 1 m/s crosses ${Cm(BackChop)} cm, lands z ${Signed(Depth(BackChop), 2)}; plain ball's kick ${PlainKick.toFixed(2)} deg`);
+});
+
+/**
+ * The owner (December 2026): "keep the realistic part of the amount of spins". No swing the mouse
+ * can make, up to the racket's full TrackSpeed (6 m/s) forward, back and across, met mid-blade or
+ * 7 cm off the middle, on every drill or on a toss falling to be served, spins the ball beyond what
+ * players are measured to reach: elite topspin forehands spin 117 +/- 29 rev/s (Kidokoro et al.,
+ * 2022, three high-speed cameras), so none past 146 rev/s, a standard deviation above their mean.
+ */
+test("NoSwingSpinsTheBallBeyondWhatPlayersReach", () => {
+    const Most = 117 + 29;
+    let Worst = 0, Where = "";
+    const Toss = new BallState(new Vec3(0.2, 0.3, 1.5), new Vec3(0, -2.5, 0), Vec3.Zero);
+    const Balls: [string, BallState, boolean][] = Feeder.Drills.map((Each, Drill) => [Each.Name, Met(Drill), false] as [string, BallState, boolean]);
+    Balls.push(["a toss", Toss, true]);
+    for (const [Name, Ball, Serve] of Balls)
+        for (let X = -6; X <= 6; X += 2) for (let Z = -6; Z <= 6; Z += 2) for (const OffCentre of [0, 0.07]) {
+            const Moving = new Vec3(X, 0, Z);
+            const Across = Forward.Cross(Vec3.Up).Normalized();
+            const Racket = new RacketPose(Ball.Position.PlusScaled(Forward, -RacketSpec.BladeThickness).PlusScaled(Across, OffCentre), Forward, 0);
+            const Contacted = Contact.Bounce(Ball, Forward, Swing.Read(Moving, Forward), Surface.Racket);
+            const Shots = new ShotAssist();
+            const Out = Serve ? Shots.Serve(Ball, Contacted, Racket, Moving, 0) : Shots.Shoot(Ball, Contacted, Racket, Moving, 0);
+            const Revs = Out.Spin.Length() / (2 * Math.PI);
+            if (Revs > Worst) { Worst = Revs; Where = `${Name}, swung at ${Moving}, ${(OffCentre * 100).toFixed(0)} cm off the middle`; }
+        }
+    Check(Worst <= Most, `the most spin any swing gives is ${Worst.toFixed(0)} rev/s (${Where}), against ${Most} measured`);
+});
+
+/**
+ * The owner (December 2026): "too easy to spin ... make it harder to make it max spins". Up to
+ * SpinKnee (about the 40 to 50 rev/s world-class serves average, Yoshida et al.) a swipe's spin is
+ * its own; past it each rev/s takes more swing, and MaxSidespin is never quite reached. For every
+ * drill, met square under a 2 m/s push, sidespin never falls as the swipe gets faster (0.5 to 6 m/s;
+ * at the top the rubber's grip, not the swipe, limits it), a 1 m/s swipe keeps its spin in full, a
+ * firm 2 or 3 m/s swipe (which reached 76 and the old 80 cap before) stays under 0.85 of
+ * MaxSidespin, and only a fast one, 4 m/s or more (two-thirds of TrackSpeed), comes within a tenth of it.
+ */
+test("TheMostSpinTakesANearFullSwing", () => {
+    let Measured = "";
+    let AllRight = [0, 20, ShotAssist.SpinKnee].every(Revs => ShotAssist.Harder(Revs) === Revs && ShotAssist.Harder(-Revs) === -Revs)
+                && ShotAssist.Harder(1000) < ShotAssist.MaxSidespin;
+    const Swipes = [0.5, 1, 2, 3, 4, 5, 6];
+    for (let Drill = 0; Drill < Feeder.Drills.length; Drill++) {
+        const Ball = Met(Drill);
+        const Side = Swipes.map(Across => Math.abs(SpinVector.SideRevs(Struck(Ball, Forward, new Vec3(Across, 0, -2)).Shot.Spin)));
+        const Rising = Side.every((Each, At) => At === 0 || Each >= Side[At - 1] - 0.5);
+        const NearMost = Swipes.filter((_, At) => Side[At] >= 0.9 * ShotAssist.MaxSidespin);
+        AllRight &&= Rising && Side[1] <= ShotAssist.SpinKnee && Side[2] < 0.85 * ShotAssist.MaxSidespin && Side[3] < 0.85 * ShotAssist.MaxSidespin
+                  && NearMost.every(Swipe => Swipe >= 4);
+        Measured += `${Feeder.Drills[Drill].Name}: ${Side.map(Each => Each.toFixed(0)).join("/")} rev/s at ${Swipes.join("/")} m/s; `;
     }
     Check(AllRight, Measured);
 });
