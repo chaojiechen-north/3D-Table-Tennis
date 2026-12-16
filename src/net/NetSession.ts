@@ -1,4 +1,3 @@
-import { Air } from "../engine/Air";
 import { BallState } from "../engine/BallState";
 import { CursorFollower } from "../game/control/CursorFollower";
 import { RacketPose } from "../game/control/RacketPose";
@@ -44,8 +43,6 @@ export class NetSession {
                 private readonly Game: Rally,
                 Host = true) {
         Game.SetReferee(Host);
-        // The draught blows over the host's table; from the other end it comes the other way round.
-        if (!Host) Game.SetWind(NetMirror.Vec(Air.Draught));
         Game.SetOnLocalHit(Struck => this.SendHit(Struck));
         Game.SetOnSpawn((Spawned, Striker) => Link.Send({ Kind: "Spawn", Ball: Spawned, Striker }));
         Game.SetOnPoint(Called => Link.Send({ Kind: "Point", Call: Called }));

@@ -206,11 +206,9 @@ const Parked = () => new CursorFollower(new Vec3(ReachEnvelope.MaxX, 0, ReachEnv
  * The game's own toss, flown by the engine: it leaves the hand behind the end line and above the
  * table ([ITTF] 2.6.4), straight up and without spin, and rises well over 16 cm ([ITTF] 2.6.2):
  * no more than v²/2g for the speed it left at, and within 5 cm of it, the less being the air's drag.
- * In still air, so a throw that is anything but straight up shows as the ball moving sideways.
  */
 test("TheGamesTossRisesOverSixteenCentimetresFromBehindTheEndLine", () => {
     const Game = new Rally(Parked(), new Bystander(), false, Dealt(0));   // the lot: Near serves
-    Game.SetWind(Air.StillAir);
     Game.SetServing(true);
     Game.FeedNow();
     const Waiting = Game.AwaitingToss() && Game.Server() === "Near";
