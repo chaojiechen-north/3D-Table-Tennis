@@ -131,7 +131,8 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
   `?tutorial` forces it, `?tutorial=off` hides it. Players get no speed control while the game is in development:
   `[`/`]`, the speed readout and `?speed=` need `?dev`.
   `MatchPage` hosts or joins. `scene/` holds
-  the geometry and materials; it only reads game state.
+  the geometry and materials; it only reads game state. `scene/SpinTrail` (owner, Dec 2026) draws rainbow strands
+  that ride round the ball's spin axis at its true rate, so topspin loops up and down and sidespin side to side.
 
 ### Fixed clock
 

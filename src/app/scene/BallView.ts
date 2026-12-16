@@ -2,13 +2,15 @@ import * as THREE from "three";
 import { BallState } from "../../engine/BallState";
 import { BallSpec } from "../../engine/Specs";
 import { Vec3 } from "../../engine/math/Vec3";
+import { SpinTrail } from "./SpinTrail";
 import { Canvas } from "./Textures";
 
 /**
  * The ball as a real one looks: matte white plastic with a faint seam round its equator, where the
  * two halves are joined, and a small print on either side, three stars and a ring, as real balls
  * carry. The print is what shows the spin: the ball turns with it, so a plain sphere's spin,
- * invisible, can be read. A short fading trail follows it.
+ * invisible, can be read. A short fading trail follows it, and rainbow strands (SpinTrail) wind
+ * round its path while it spins.
  */
 export class BallView {
     /**
@@ -31,6 +33,7 @@ export class BallView {
     private readonly Trail: THREE.Line;
     private readonly TrailAt: THREE.BufferAttribute;
     private readonly TrailTint: THREE.BufferAttribute;
+    private readonly Strands = new SpinTrail();
 
     constructor() {
         const Shell = new THREE.CanvasTexture(BallView.Shell());
@@ -47,19 +50,21 @@ export class BallView {
         Geometry.setAttribute("color", this.TrailTint);
         this.Trail = new THREE.Line(Geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
         this.Trail.frustumCulled = false;
-        this.Root.add(this.Sprite, this.Trail);
+        this.Root.add(this.Sprite, this.Trail, this.Strands.Root);
     }
 
     Place(Position: Vec3): void {
         this.Sprite.position.set(Position.X, Position.Y, Position.Z);
         this.Sprite.quaternion.copy(this.Turned);
         this.DrawTrail(Position);
+        this.Strands.Draw();
     }
 
     /** The ball after a physics step of Seconds: its trail grows, and it turns by its spin, as shown. */
     Record(Ball: BallState, Seconds: number): void {
         this.Path.push(Ball.Position);
         if (this.Path.length > BallView.TrailSteps - 1) this.Path.shift();
+        this.Strands.Record(Ball, Seconds);
         const Spin = Ball.Spin;
         const Revs = Spin.Length() / (2 * Math.PI);
         if (Revs < 1e-6) return;
