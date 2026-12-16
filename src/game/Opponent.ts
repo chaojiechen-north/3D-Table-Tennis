@@ -1,3 +1,4 @@
+import { Air } from "../engine/Air";
 import { BallState } from "../engine/BallState";
 import { Collisions } from "../engine/Collisions";
 import { Flight } from "../engine/Flight";
@@ -168,10 +169,14 @@ export class Opponent implements RacketAgent {
         this.Centre = new Vec3(Across.X, Across.Y, Z);
     }
 
-    /** Its own service toss: straight up or down, with nothing across or along, behind its end line. */
+    /**
+     * Its own service toss: thrown straight up, behind its end line. The hall's draught carries it
+     * a little, but a ball thrown with nothing across or along can never move over the floor faster
+     * than the air that drifts it.
+     */
     private static IsOwnToss(Ball: BallState): boolean {
         const V = Ball.Velocity;
-        return V.X === 0 && V.Z === 0 && V.Y !== 0 && Ball.Position.Z < -TableSpec.HalfLength;
+        return Math.hypot(V.X, V.Z) <= Air.Draught.Length() && V.Y !== 0 && Ball.Position.Z < -TableSpec.HalfLength;
     }
 
     /**

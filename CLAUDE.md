@@ -37,7 +37,10 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
 
 - **`src/engine`**: pure ball physics, no game rules.
   - `Flight`: an RK4 step under `Air` (gravity, quadratic drag, Magnus lift with a capped lift coefficient).
-    Spin decays by distance flown (`Air.SpinDecayPerMetre`).
+    Spin decays by distance flown (`Air.SpinDecayPerMetre`). Drag and lift act on the ball's speed through the
+    air, which drifts in the hall's `Air.Draught` (owner, Dec 2026: "a little bit" of wind indoors; 0.3 m/s across the
+    table toward +x, a 10 m/s drive drifts ~1.5 cm). `Flight.Step` takes the wind; `Rally.SetWind` holds each table's, and
+    a joined machine's `NetSession` turns it half round so both ends fly one ball. Closed-form tests use `Air.StillAir`.
   - `Contact.Bounce`: one impulse solver for every surface: normal restitution plus friction against
     the contact-point slip. Rubber's grip springs back (`Surface.SpringBack`), so incoming spin
     reverses off a racket, and spin about the face's normal is damped.
@@ -128,7 +131,8 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
   `?tutorial` forces it, `?tutorial=off` hides it. Players get no speed control while the game is in development:
   `[`/`]`, the speed readout and `?speed=` need `?dev`.
   `MatchPage` hosts or joins. `scene/` holds
-  the geometry and materials; it only reads game state.
+  the geometry and materials; it only reads game state. `scene/SpinTrail` (owner, Dec 2026) draws rainbow strands
+  that ride round the ball's spin axis at its true rate, so topspin loops up and down and sidespin side to side.
 
 ### Fixed clock
 

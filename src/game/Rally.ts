@@ -173,6 +173,8 @@ export class Rally {
 
     /** Networked only: whether this machine calls the points (the host), or takes them from the host. */
     private Referees = true;
+    /** m/s: the air over this table, which every flight step of the rally's own ball feels (SetWind). */
+    private Wind = Air.Draught;
     private OnLocalHit: (Struck: BallState) => void = () => {};
     private OnSpawn: (Spawned: BallState, Striker: Side) => void = () => {};
     private OnPoint: (Called: Point) => void = () => {};
@@ -250,6 +252,13 @@ export class Rally {
 
     /** Networked: true on the host, which calls the points and puts each ball in play; false on a machine that joined. */
     SetReferee(Calls: boolean): void { this.Referees = Calls; }
+
+    /**
+     * The air's velocity over this rally's table, m/s: the hall's Draught unless set. A machine
+     * that joined a match sees the host's table turned half round, so it feels the host's draught
+     * turned with it and both machines fly the same ball.
+     */
+    SetWind(Air: Vec3): void { this.Wind = Air; }
 
     /** Networked: told the ball as the local player struck it, to share with the other machines. */
     SetOnLocalHit(Listener: (Struck: BallState) => void): void { this.OnLocalHit = Listener; }
@@ -365,7 +374,7 @@ export class Rally {
             return;
         }
 
-        const Flown = Flight.Step(this.Ball, Seconds);
+        const Flown = Flight.Step(this.Ball, Seconds, this.Wind);
 
         // The engine sweeps this machine's player and every swept seat; RacketOf maps its results
         // back to the rally's own racket indices, which the Referee knows the ends of.
@@ -392,12 +401,16 @@ export class Rally {
         }
         // The computer's service: as its toss falls back to the height it left the hand at, its racket
         // (swinging forward to meet it there) sends the ball off as the serve it chose, from where the
-        // toss is, so the ball leaves the racket and never jumps.
+        // toss is, so the ball leaves the racket and never jumps. The serve is solved (and kept) from
+        // the hand; the draught has carried the toss a few millimetres from there, and the serve
+        // leaves from where it is, landing those few millimetres over.
         const Computer = this.ComputerAt("Far");
         if (Tossed === "Far" && Computer >= 0 && (Result.Racket < 0 || Result.Racket === Computer)
             && Result.Ball.Velocity.Y < 0 && Result.Ball.Position.Y <= Rally.HandHeight) {
             const From = this.TossedFrom ?? this.HandOf("Far");
-            Result = { Ball: Serves.Launch(this.NextServe, From), Table: false, Net: false, Floor: false, Racket: Computer };
+            const Solved = Serves.Launch(this.NextServe, From), Drifted = Result.Ball.Position;
+            const Served = new BallState(new Vec3(Drifted.X, From.Y, Drifted.Z), Solved.Velocity, Solved.Spin);
+            Result = { Ball: Served, Table: false, Net: false, Floor: false, Racket: Computer };
             this.Seats[Computer - 1].Agent.Served?.();
         }
         this.LastResult = Result;
@@ -558,7 +571,7 @@ export class Rally {
         this.Umpire.BeginServe(By, Tossed);
         const Seconds = FixedClock.Step;
         for (let Flown = Seconds / 2; Flown < Math.min(CatchUp, Rally.MostCatchUp); Flown += Seconds)
-            this.Ball = Collisions.Resolve(this.Ball, Flight.Step(this.Ball, Seconds), Seconds, []).Ball;
+            this.Ball = Collisions.Resolve(this.Ball, Flight.Step(this.Ball, Seconds, this.Wind), Seconds, []).Ball;
     }
 
     /**
@@ -584,7 +597,7 @@ export class Rally {
             this.FeedIn = Number.NaN;
             this.Umpire.BeginServed(By);
             for (let Flown = Seconds / 2; Flown < Math.min(CatchUp, Rally.MostCatchUp); Flown += Seconds) {
-                const Next = Collisions.Resolve(this.Ball, Flight.Step(this.Ball, Seconds), Seconds, []);
+                const Next = Collisions.Resolve(this.Ball, Flight.Step(this.Ball, Seconds, this.Wind), Seconds, []);
                 this.Ball = Next.Ball;
                 this.Rule(Next, Seconds);
             }
@@ -592,7 +605,7 @@ export class Rally {
         }
         let Now = Struck;
         for (let Flown = Seconds / 2; Flown < Math.min(CatchUp, Rally.MostCatchUp); Flown += Seconds)
-            Now = Collisions.Resolve(Now, Flight.Step(Now, Seconds), Seconds, []).Ball;
+            Now = Collisions.Resolve(Now, Flight.Step(Now, Seconds, this.Wind), Seconds, []).Ball;
         this.Launch(Now, By);
     }
 
@@ -711,7 +724,7 @@ export class Rally {
             const Next = Level.MovedToward(Aim, CursorFollower.TrackSpeed * Seconds);
             Moving = Vec3.Lerp(Moving, Next.Minus(Level).Scale(1 / Seconds), Smoothing);
             Racket = new Vec3(Next.X, Racket.Y, Next.Z);
-            Coming = Collisions.Resolve(Coming, Flight.Step(Coming, Seconds), Seconds, []).Ball;
+            Coming = Collisions.Resolve(Coming, Flight.Step(Coming, Seconds, this.Wind), Seconds, []).Ball;
         }
         return null;
     }
