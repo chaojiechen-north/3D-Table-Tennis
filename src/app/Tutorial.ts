@@ -97,9 +97,7 @@ export class Tutorial {
         },
         {
             Kind: "Returns", Title: "RETURNS", Line: "Hit the ball after it bounces", Goal: "Return 2 balls",
-            How: Keys => "Let the ball bounce on your side: your paddle rises to meet it. Then swipe forward through it, toward the net. "
-                + `Watch SPIN (top left): backspin dives off a flat paddle, so hold ${Keys.Label("TiltUp")} to open the face, or chop it back; `
-                + `topspin jumps off it, so tap ${Keys.Label("TiltDown")} to close the face.`,
+            How: () => "Let the ball bounce on your side: your paddle rises to meet it. Then swipe forward through it, toward the net.",
         },
         {
             Kind: "Aiming", Title: "AIMING", Line: "Swipe towards the target", Goal: "Hit 2 zones",
