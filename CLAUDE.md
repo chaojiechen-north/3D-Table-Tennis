@@ -37,10 +37,7 @@ Only `app` touches the DOM or Three.js; only `server` touches Node.
 
 - **`src/engine`**: pure ball physics, no game rules.
   - `Flight`: an RK4 step under `Air` (gravity, quadratic drag, Magnus lift with a capped lift coefficient).
-    Spin decays by distance flown (`Air.SpinDecayPerMetre`). Drag and lift act on the ball's speed through the
-    air, which drifts in the hall's `Air.Draught` (owner, Dec 2026: "a little bit" of wind indoors; 0.3 m/s across the
-    table toward +x, a 10 m/s drive drifts ~1.5 cm). `Flight.Step` takes the wind; `Rally.SetWind` holds each table's, and
-    a joined machine's `NetSession` turns it half round so both ends fly one ball. Closed-form tests use `Air.StillAir`.
+    Spin decays by distance flown (`Air.SpinDecayPerMetre`).
   - `Contact.Bounce`: one impulse solver for every surface: normal restitution plus friction against
     the contact-point slip. Rubber's grip springs back (`Surface.SpringBack`), so incoming spin
     reverses off a racket, and spin about the face's normal is damped.

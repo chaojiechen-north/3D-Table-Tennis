@@ -83,27 +83,6 @@ test("AHitArrivesMirroredAndLivesAsTheRemoteSidesStroke", () => {
     Check(SameBall(NetMirror.Ball(Struck), SeenAtHost), `sent ${Struck.Position} moving ${Struck.Velocity}; host now has ${SeenAtHost.Position} moving ${SeenAtHost.Velocity}`);
 });
 
-/**
- * The hall's draught blows one way over the host's table, so the joined machine, which sees that
- * table turned half round, must feel it the other way round: then both fly one ball. A wind felt
- * the same way at each end would part them by several millimetres within a fifth of a second.
- */
-test("BothEndsFlyTheSameBallInTheDraught", () => {
-    let Now = 0;
-    const [HostLink, JoinLink] = MemoryTransport.Pair(() => Now, 0, 0);
-    const Host = new End(HostLink, true), Joined = new End(JoinLink, false);
-    // High over the joined end's court and rising, so it meets nothing in the time flown.
-    const Struck = new BallState(new Vec3(0.2, 0.6, 1.1), new Vec3(-0.5, 2.0, -5.0), new Vec3(0, 20, -10));
-    JoinLink.Send({ Kind: "Hit", Ball: Struck, At: 0 });
-    Joined.Game.ApplyRemoteHit(Struck, 0);
-    Now += Step;
-    Host.Session.Pump(Step);
-    for (let Steps = 0; Steps < 0.2 / Step; Steps++) { Host.Game.Step(); Joined.Game.Step(); }
-    const AtHost = Host.Game.View().Ball.Position, AtJoined = NetMirror.Vec(Joined.Game.View().Ball.Position);
-    const Apart = AtHost.Minus(AtJoined).Length();
-    Check(Apart < 1e-9, `after 0.2 s the host has the ball at ${AtHost}, the joined end (turned round) at ${AtJoined}: ${Apart.toExponential(1)} m apart`);
-});
-
 test("APoseArrivesMirroredAtTheRemoteRacket", () => {
     let Now = 0;
     const [HostLink, JoinLink] = MemoryTransport.Pair(() => Now, 0, 0);
